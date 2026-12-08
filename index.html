@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jlhCOcDeHqo6+RE1LCx6TyFRs+niVIdaRN7fKqt/Sj4='; style-src 'sha256-g0CCDlRNr18ZOxSIPCCYF8eMjqtBjWhiBtlar7yYhqg='; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'"><title>日本株式分析</title><style>:root{color-scheme:light dark;font-family:system-ui,sans-serif;--bg:#eef2f5;--fg:#193443;--surface:white;--border:#d0dce3;--accent:#215b6b;--head:#e9eff3}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg)}header{padding:20px;background:#17394c;color:white}h1{font-size:23px;margin:0}h2{font-size:17px;margin:0}main{max-width:1400px;margin:auto;padding:14px}section{padding:16px;margin-bottom:12px;background:var(--surface);border:1px solid var(--border);border-radius:10px}label{display:block;margin:10px 0 5px}input,select,button{font:inherit;min-height:44px;border:1px solid var(--border);border-radius:7px;padding:8px;background:var(--surface);color:var(--fg);max-width:100%}input[type=password],input[type=search]{width:min(100%,460px);display:block}button{background:var(--accent);color:white;cursor:pointer;margin:8px 0}button:disabled{opacity:.5}a{color:var(--accent)}.hint{font-size:13px;opacity:.8}.scroll{overflow:auto;max-height:60vh}table{border-collapse:collapse;white-space:nowrap;font-size:13px;min-width:100%}th,td{padding:10px;border-bottom:1px solid var(--border);text-align:left}th{position:sticky;top:0;background:var(--head);cursor:pointer}th button{color:var(--fg);background:transparent;border:0;padding:0;margin:0;min-height:0}.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.bar h2{margin-right:auto}[hidden]{display:none!important}#message{overflow-wrap:anywhere}#status{margin:6px 0 0}input[type=checkbox]{min-height:0}@media(prefers-color-scheme:dark){:root{--bg:#101c24;--fg:#e6edf1;--surface:#172832;--border:#344953;--accent:#427e90;--head:#263b46}a{color:#9bd8e6}}
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+IM1WgvGZ18ZY//gqD7+ilXMUpSwFys2FKpBnPYiC3Y='; style-src 'sha256-g0CCDlRNr18ZOxSIPCCYF8eMjqtBjWhiBtlar7yYhqg='; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'"><title>日本株式分析</title><style>:root{color-scheme:light dark;font-family:system-ui,sans-serif;--bg:#eef2f5;--fg:#193443;--surface:white;--border:#d0dce3;--accent:#215b6b;--head:#e9eff3}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg)}header{padding:20px;background:#17394c;color:white}h1{font-size:23px;margin:0}h2{font-size:17px;margin:0}main{max-width:1400px;margin:auto;padding:14px}section{padding:16px;margin-bottom:12px;background:var(--surface);border:1px solid var(--border);border-radius:10px}label{display:block;margin:10px 0 5px}input,select,button{font:inherit;min-height:44px;border:1px solid var(--border);border-radius:7px;padding:8px;background:var(--surface);color:var(--fg);max-width:100%}input[type=password],input[type=search]{width:min(100%,460px);display:block}button{background:var(--accent);color:white;cursor:pointer;margin:8px 0}button:disabled{opacity:.5}a{color:var(--accent)}.hint{font-size:13px;opacity:.8}.scroll{overflow:auto;max-height:60vh}table{border-collapse:collapse;white-space:nowrap;font-size:13px;min-width:100%}th,td{padding:10px;border-bottom:1px solid var(--border);text-align:left}th{position:sticky;top:0;background:var(--head);cursor:pointer}th button{color:var(--fg);background:transparent;border:0;padding:0;margin:0;min-height:0}.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.bar h2{margin-right:auto}[hidden]{display:none!important}#message{overflow-wrap:anywhere}#status{margin:6px 0 0}input[type=checkbox]{min-height:0}@media(prefers-color-scheme:dark){:root{--bg:#101c24;--fg:#e6edf1;--surface:#172832;--border:#344953;--accent:#427e90;--head:#263b46}a{color:#9bd8e6}}
 .data-error td{background:repeating-linear-gradient(135deg,#fff1f2,#fff1f2 5px,#fecdd3 5px,#fecdd3 7px)!important;color:#991b1b}#errorList{white-space:pre-line;color:#b91c1c}
 
 /* Position sheet expands to its full row height; keep horizontal scrolling on narrow screens. */
@@ -200,7 +200,7 @@ const $=id=>document.getElementById(id),url='https://api.github.com/repos/gomato
 let token='',key=null,view=null,revision=-1,page=0,sort=null,epoch=0,controller=null,lockTimer=null;
 const SIZE=100;
 const SIMPLE_POSITION_COLUMNS=[2,3,8,9,10,11];
-let positionLayout=null;
+let positionLayout=null, simpleSort=null;
 let lastViewTerminalRun=null;
 let lastProgress=null,runAccessFailed=false,runTimer=null,runBusy=false,progressBusy=false,dispatchBusy=false,dispatchRequest=null,dispatchController=null;
 let stopBusy=false,stopController=null,stopPendingId=null;
@@ -319,7 +319,7 @@ async function loadPublicPortfolio(){
 }
 function clearTable(){ $('thead').replaceChildren();$('tbody').replaceChildren();$('simpleHead').replaceChildren();$('simpleBody').replaceChildren(); }
 function lock(reason='一般公開モード'){
- epoch++;lastViewTerminalRun=null;$('viewRefreshStatus').hidden=true;$('viewRefreshStatus').textContent='';$('errorDetails').open=false;$('executionDetails').open=false;stopController?.abort();stopController=null;stopBusy=false;stopPendingId=null;$('stopTarget').replaceChildren();$('stopTarget').hidden=true;$('stopTargetLabel').hidden=true;stopMessage('');lastProgress=null;runAccessFailed=false;dispatchController?.abort();dispatchController=null;dispatchRequest=null;$('operationToken').value='';$('sbiEnvelope').value='';$('sbiStatus').textContent='暗号化SBIデータと実行専用トークンが必要です。';$('dispatchStatus').textContent='';dispatchBusy=false;setDispatchButtons();clearInterval(runTimer);runTimer=null;$('liveRunPanel').hidden=true;$('stagePanel').hidden=true;$('runRows').replaceChildren();$('progressRows').replaceChildren();$('copyLogStatus').textContent='';$('copyAllLogs').disabled=true;$('progressStatus').textContent='';$('runStatus').textContent='';controller?.abort();controller=null;clearTimeout(lockTimer);token='';key=null;view=null;revision=-1;page=0;sort=null;
+ epoch++;lastViewTerminalRun=null;$('viewRefreshStatus').hidden=true;$('viewRefreshStatus').textContent='';$('errorDetails').open=false;$('executionDetails').open=false;stopController?.abort();stopController=null;stopBusy=false;stopPendingId=null;$('stopTarget').replaceChildren();$('stopTarget').hidden=true;$('stopTargetLabel').hidden=true;stopMessage('');lastProgress=null;runAccessFailed=false;dispatchController?.abort();dispatchController=null;dispatchRequest=null;$('operationToken').value='';$('sbiEnvelope').value='';$('sbiStatus').textContent='暗号化SBIデータと実行専用トークンが必要です。';$('dispatchStatus').textContent='';dispatchBusy=false;setDispatchButtons();clearInterval(runTimer);runTimer=null;$('liveRunPanel').hidden=true;$('stagePanel').hidden=true;$('runRows').replaceChildren();$('progressRows').replaceChildren();$('copyLogStatus').textContent='';$('copyAllLogs').disabled=true;$('progressStatus').textContent='';$('runStatus').textContent='';controller?.abort();controller=null;clearTimeout(lockTimer);token='';key=null;view=null;revision=-1;page=0;sort=null;simpleSort=null;
  $('token').value='';$('key').value='';$('combined').value='';$('search').value='';$('message').textContent='';$('status').textContent=reason;
  $('auth').hidden=false;$('lock').hidden=true;$('refresh').hidden=true;$('controls').hidden=true;$('pager').hidden=true;$('unlock').disabled=false;$('unlockCombined').disabled=false;$('copyCombined').disabled=false;
  render();
@@ -399,14 +399,15 @@ function layoutPositionViews(kind){
  if(layout!==positionLayout){
   $('positionSimple').open=true;$('positionDetail').open=!positions;
   $('simpleScroll').scrollLeft=0;$('sheetScroll').scrollLeft=0;
-  positionLayout=layout;
+  positionLayout=layout;simpleSort=null;
  }
 }
 // Default compact order is the actual security code, including alphanumeric JPX codes.
 const comparePositionCodes=(a,b)=>String(a[1]??'').localeCompare(String(b[1]??''),'ja');
+const compareByColumn=(a,b,{i,dir})=>dir*(typeof a[i]==='number'&&typeof b[i]==='number'?a[i]-b[i]:String(a[i]??'').localeCompare(String(b[i]??''),'ja',{numeric:true}));
 function compactPositionHeader(){
  const tr=document.createElement('tr');
- for(const i of SIMPLE_POSITION_COLUMNS){const th=document.createElement('th');th.scope='col';const label=columns.positions[i];if(view){const b=document.createElement('button');b.textContent=label+(sort?.i===i?(sort.dir===1?' ↑':' ↓'):'');b.onclick=()=>{sort={i,dir:sort?.i===i?-sort.dir:1};page=0;render();};th.append(b);}else th.textContent=label;tr.append(th);}
+ for(const i of SIMPLE_POSITION_COLUMNS){const th=document.createElement('th');th.scope='col';const label=columns.positions[i];if(view){const b=document.createElement('button');b.textContent=label+(simpleSort?.i===i?(simpleSort.dir===1?' ↑':' ↓'):'');b.onclick=()=>{simpleSort={i,dir:simpleSort?.i===i?-simpleSort.dir:1};render();};th.append(b);}else th.textContent=label;tr.append(th);}
  $('simpleHead').append(tr);
 }
 function compactPositionRow(r,err,rowClass,raw=false){
@@ -427,9 +428,20 @@ function render(){
  $('legend').textContent='—：データなし・対象外。ERR：取得・計算エラー（元データに記録がある場合）。0：実際のゼロ。基準日を確認してください。 ／ このシートの基準日：'+(view.stageDates?.[kind]||view.analysisDate||'未実行')+(expanded?' ／ 赤：買い・ナンピン、青：売り、黄：判定保留・評価待ち、赤いエラー網掛け：取得エラー（優先表示）。':'');$('filter').hidden=kind!=='comparison';
  const q=$('search').value.trim().toLowerCase();let rows=view.tables[kind].filter(r=>indices.some(i=>String(r[i]??'').toLowerCase().includes(q)));
  if(kind==='comparison'&&$('large').checked)rows=rows.filter(r=>Number(r[7])>=1e12);
- if(sort){const {i,dir}=sort;rows.sort((a,b)=>dir*(typeof a[i]==='number'&&typeof b[i]==='number'?a[i]-b[i]:String(a[i]??'').localeCompare(String(b[i]??''),'ja',{numeric:true})));}
+ // Both tables start from the filtered source rows, never from the other's sorted array.
+ const compactRows=expanded?rows.slice().sort((a,b)=>(simpleSort?compareByColumn(a,b,simpleSort):0)||comparePositionCodes(a,b)):[];
+ if(sort)rows.sort((a,b)=>compareByColumn(a,b,sort));
  page=Math.min(page,Math.max(0,Math.ceil(rows.length/SIZE)-1));
- const frag=document.createDocumentFragment(),simpleFrag=document.createDocumentFragment(),compactRows=[];for(const r of (expanded?rows:rows.slice(page*SIZE,(page+1)*SIZE))){const tr=document.createElement('tr');const err=kind==='positions'&&errors.find(e=>e.held&&e.code===String(r[1]));if(err){tr.className='data-error';tr.title='取得エラー：'+describe(err);}else if(expanded)tr.className=signalClass(r[3]);for(const i of indices){const td=document.createElement('td');td.textContent=err&&i===3?'取得エラー：'+err.items.join('、'):showValue(r[i],kind,i);if(expanded)positionPrecisionTitle(td,r[i],i);tr.append(td);}frag.append(tr);if(expanded)compactRows.push({r,err,rowClass:tr.className});}$('tbody').append(frag);if(expanded){if(!sort)compactRows.sort((a,b)=>comparePositionCodes(a.r,b.r));for(const {r,err,rowClass} of compactRows)simpleFrag.append(compactPositionRow(r,err,rowClass));$('simpleBody').append(simpleFrag);}
+ const errorFor=r=>kind==='positions'&&errors.find(e=>e.held&&e.code===String(r[1]));
+ const rowClassFor=(r,err)=>err?'data-error':expanded?signalClass(r[3]):'';
+ const frag=document.createDocumentFragment(),simpleFrag=document.createDocumentFragment();
+ for(const r of (expanded?rows:rows.slice(page*SIZE,(page+1)*SIZE))){
+  const tr=document.createElement('tr'),err=errorFor(r);tr.className=rowClassFor(r,err);if(err)tr.title='取得エラー：'+describe(err);
+  for(const i of indices){const td=document.createElement('td');td.textContent=err&&i===3?'取得エラー：'+err.items.join('、'):showValue(r[i],kind,i);if(expanded)positionPrecisionTitle(td,r[i],i);tr.append(td);}frag.append(tr);
+ }
+ $('tbody').append(frag);
+ if(expanded){for(const r of compactRows){const err=errorFor(r);simpleFrag.append(compactPositionRow(r,err,rowClassFor(r,err)));}$('simpleBody').append(simpleFrag);}
+
  $('count').textContent=expanded?rows.length+'件':rows.length?(page*SIZE+1)+'–'+Math.min((page+1)*SIZE,rows.length)+' / '+rows.length+'件':'0件';$('prev').disabled=page===0;$('next').disabled=(page+1)*SIZE>=rows.length;
 }
 async function refresh({automatic=false}={}){
@@ -474,7 +486,7 @@ $('copyAllLogs').onclick=async()=>{
 };
 function stageHint(){$('stageHint').textContent='一括実行は全工程、個別実行もポジション管理・売買シグナル・成績まで更新します。当日の確定済み上流データは再利用し、必要な場合は前工程から取得します。ポジション管理単独は保有株評価を優先し、当日の全銘柄分析がない場合は新規買い判定を保留します。手動実行は直近の確定取引日が対象（営業日15:40より前・休場日は前営業日）。外部自動起動に対応（設定推奨17:00）、GitHub内蔵の予備起動は18:45です。同日一括結果が保存済みなら自動再実行を省略します。信用・空売りは公表済みの資料を使用します。';}$('stageSelect').onchange=stageHint;stageHint();$('executeStage').onclick=()=>executeStage(false);$('executeSbi').onclick=()=>executeStage(true);$('stopRun').onclick=stopCurrentRun;
 
-$('lock').onclick=()=>lock();$('refresh').onclick=()=>refresh();$('view').onchange=()=>{sort=null;page=0;render();};$('search').oninput=()=>{page=0;render();};$('large').onchange=()=>{page=0;render();};$('prev').onclick=()=>{page--;render();};$('next').onclick=()=>{page++;render();};
+$('lock').onclick=()=>lock();$('refresh').onclick=()=>refresh();$('view').onchange=()=>{sort=null;simpleSort=null;page=0;render();};$('search').oninput=()=>{page=0;render();};$('large').onchange=()=>{page=0;render();};$('prev').onclick=()=>{page--;render();};$('next').onclick=()=>{page++;render();};
 // Keep credentials in memory when switching apps; explicit lock, page navigation and idle timeout remain.
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&view){refreshRuns();refreshProgress();refresh({automatic:true});}});
 window.addEventListener('pagehide',()=>lock());for(const name of ['pointerdown','keydown'])document.addEventListener(name,()=>{if(view)resetTimer();},{passive:true});

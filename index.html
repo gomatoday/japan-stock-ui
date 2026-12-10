@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Fd+IXMJwg+44rO3JngSaH+2JVdsGB4oqm7ktpGawIbY='; style-src 'sha256-g0CCDlRNr18ZOxSIPCCYF8eMjqtBjWhiBtlar7yYhqg='; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'"><title>日本株式分析</title><style>:root{color-scheme:light dark;font-family:system-ui,sans-serif;--bg:#eef2f5;--fg:#193443;--surface:white;--border:#d0dce3;--accent:#215b6b;--head:#e9eff3}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg)}header{padding:20px;background:#17394c;color:white}h1{font-size:23px;margin:0}h2{font-size:17px;margin:0}main{max-width:1400px;margin:auto;padding:14px}section{padding:16px;margin-bottom:12px;background:var(--surface);border:1px solid var(--border);border-radius:10px}label{display:block;margin:10px 0 5px}input,select,button{font:inherit;min-height:44px;border:1px solid var(--border);border-radius:7px;padding:8px;background:var(--surface);color:var(--fg);max-width:100%}input[type=password],input[type=search]{width:min(100%,460px);display:block}button{background:var(--accent);color:white;cursor:pointer;margin:8px 0}button:disabled{opacity:.5}a{color:var(--accent)}.hint{font-size:13px;opacity:.8}.scroll{overflow:auto;max-height:60vh}table{border-collapse:collapse;white-space:nowrap;font-size:13px;min-width:100%}th,td{padding:10px;border-bottom:1px solid var(--border);text-align:left}th{position:sticky;top:0;background:var(--head);cursor:pointer}th button{color:var(--fg);background:transparent;border:0;padding:0;margin:0;min-height:0}.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.bar h2{margin-right:auto}[hidden]{display:none!important}#message{overflow-wrap:anywhere}#status{margin:6px 0 0}input[type=checkbox]{min-height:0}@media(prefers-color-scheme:dark){:root{--bg:#101c24;--fg:#e6edf1;--surface:#172832;--border:#344953;--accent:#427e90;--head:#263b46}a{color:#9bd8e6}}
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-mVUEmMInlUfRZ/KRQZydLYti0aA9ChfY4X7sz+WyjDc='; style-src 'sha256-g0CCDlRNr18ZOxSIPCCYF8eMjqtBjWhiBtlar7yYhqg='; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'"><title>日本株式分析</title><style>:root{color-scheme:light dark;font-family:system-ui,sans-serif;--bg:#eef2f5;--fg:#193443;--surface:white;--border:#d0dce3;--accent:#215b6b;--head:#e9eff3}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg)}header{padding:20px;background:#17394c;color:white}h1{font-size:23px;margin:0}h2{font-size:17px;margin:0}main{max-width:1400px;margin:auto;padding:14px}section{padding:16px;margin-bottom:12px;background:var(--surface);border:1px solid var(--border);border-radius:10px}label{display:block;margin:10px 0 5px}input,select,button{font:inherit;min-height:44px;border:1px solid var(--border);border-radius:7px;padding:8px;background:var(--surface);color:var(--fg);max-width:100%}input[type=password],input[type=search]{width:min(100%,460px);display:block}button{background:var(--accent);color:white;cursor:pointer;margin:8px 0}button:disabled{opacity:.5}a{color:var(--accent)}.hint{font-size:13px;opacity:.8}.scroll{overflow:auto;max-height:60vh}table{border-collapse:collapse;white-space:nowrap;font-size:13px;min-width:100%}th,td{padding:10px;border-bottom:1px solid var(--border);text-align:left}th{position:sticky;top:0;background:var(--head);cursor:pointer}th button{color:var(--fg);background:transparent;border:0;padding:0;margin:0;min-height:0}.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.bar h2{margin-right:auto}[hidden]{display:none!important}#message{overflow-wrap:anywhere}#status{margin:6px 0 0}input[type=checkbox]{min-height:0}@media(prefers-color-scheme:dark){:root{--bg:#101c24;--fg:#e6edf1;--surface:#172832;--border:#344953;--accent:#427e90;--head:#263b46}a{color:#9bd8e6}}
 .data-error td{background:repeating-linear-gradient(135deg,#fff1f2,#fff1f2 5px,#fecdd3 5px,#fecdd3 7px)!important;color:#991b1b}#errorList{white-space:pre-line;color:#b91c1c}
 
 /* Position sheet expands to its full row height; keep horizontal scrolling on narrow screens. */
@@ -76,13 +76,13 @@ function normalizeSbiEnvelope(value){
  const out=JSON.stringify(p);if(out.length>60000)throw Error('INVALID_SBI_ENVELOPE');return out;
 }
 async function dispatchDaily(operation,operationToken,requestId,{signal,sbiPayload,revision}={}){
- if(!(dailyOperations.includes(operation)||operation==='sbi_holdings_only')||!/^github_pat_[A-Za-z0-9_]{40,}$/.test(operationToken)||!/^[0-9a-f-]{36}$/.test(requestId))throw Error('INVALID_DISPATCH');
+ if(!(dailyOperations.includes(operation)||operation==='sbi_holdings_only')||(!accessViewer&&!/^github_pat_[A-Za-z0-9_]{40,}$/.test(operationToken))||!/^[0-9a-f-]{36}$/.test(requestId))throw Error('INVALID_DISPATCH');
  const inputs={operation,request_id:requestId,use_owner_form:'false'};
  if(operation==='sbi_holdings_only'){
   if(!Number.isSafeInteger(revision)||revision<1)throw Error('INVALID_SBI_ENVELOPE');
   Object.assign(inputs,{use_owner_form:'true',expected_revision:String(revision),sbi_payload:normalizeSbiEnvelope(sbiPayload)});
  }
- const response=await fetch('https://api.github.com/repos/gomatoday/japan-stock-system/actions/workflows/stock-production.yml/dispatches',{
+ const response=await ownerFetch('https://api.github.com/repos/gomatoday/japan-stock-system/actions/workflows/stock-production.yml/dispatches',{
   method:'POST',headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+operationToken,'Content-Type':'application/json','X-GitHub-Api-Version':'2026-03-10'},credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal,
   body:JSON.stringify({ref:'main',inputs})
  });
@@ -92,24 +92,24 @@ async function dispatchDaily(operation,operationToken,requestId,{signal,sbiPaylo
 }
 
 const stoppableStatuses=new Set(['in_progress','queued','waiting','pending','requested']);
-function stopHeaders(t){if(!/^github_pat_[A-Za-z0-9_]{40,}$/.test(t))throw Error('INVALID_STOP_TOKEN');return {Accept:'application/vnd.github+json',Authorization:'Bearer '+t,'X-GitHub-Api-Version':'2026-03-10'};}
+function stopHeaders(t){if(!accessViewer&&!/^github_pat_[A-Za-z0-9_]{40,}$/.test(t))throw Error('INVALID_STOP_TOKEN');return {Accept:'application/vnd.github+json',Authorization:'Bearer '+t,'X-GitHub-Api-Version':'2026-03-10'};}
 function stopId(id){if(!Number.isSafeInteger(id)||id<=0)throw Error('INVALID_RUN_ID');return id;}
 async function readStopResponse(r){if(!r.ok){const e=Error('HTTP '+r.status);e.status=r.status;throw e;}return r.json();}
 async function listStockRuns(t,{signal}={}){
  const headers=stopHeaders(t);
- const r=await fetch('https://api.github.com/repos/gomatoday/japan-stock-system/actions/workflows/stock-production.yml/runs?branch=main&per_page=100',{headers,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal});
+ const r=await ownerFetch('https://api.github.com/repos/gomatoday/japan-stock-system/actions/workflows/stock-production.yml/runs?branch=main&per_page=100',{headers,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal});
  const x=await readStopResponse(r);
  if(!Array.isArray(x.workflow_runs))throw Error('RUN_LIST_INVALID');
  return x.workflow_runs.filter(r=>Number.isSafeInteger(r.id)&&r.id>0&&r.head_branch==='main'&&stoppableStatuses.has(r.status)).map(r=>({id:r.id,status:r.status,title:String(r.display_title??r.event??'日次処理').slice(0,100)}));
 }
 async function readStockRun(id,t,{signal}={}){
- const r=await fetch('https://api.github.com/repos/gomatoday/japan-stock-system/actions/runs/'+stopId(id),{headers:stopHeaders(t),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal});
+ const r=await ownerFetch('https://api.github.com/repos/gomatoday/japan-stock-system/actions/runs/'+stopId(id),{headers:stopHeaders(t),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal});
  const x=await readStopResponse(r);if(x.id!==id||x.head_branch!=='main'||x.path!=='.github/workflows/stock-production.yml')throw Error('STOP_TARGET_INVALID');return x;
 }
 async function cancelStockRun(id,t,{signal}={}){
  const target=await readStockRun(id,t,{signal});
  if(!stoppableStatuses.has(target.status))return {accepted:false,run:target};
- const r=await fetch('https://api.github.com/repos/gomatoday/japan-stock-system/actions/runs/'+stopId(id)+'/cancel',{
+ const r=await ownerFetch('https://api.github.com/repos/gomatoday/japan-stock-system/actions/runs/'+stopId(id)+'/cancel',{
   method:'POST',headers:stopHeaders(t),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal
  });
  if(r.status===202)return {accepted:true};
@@ -197,6 +197,18 @@ function portfolioDayChange(p,history,date,previousDate,pending=false){
 }
 
 const $=id=>document.getElementById(id),url='https://api.github.com/repos/gomatoday/japan-stock-system/contents/view.json?ref=stock-private-view';
+// Only the protected Worker build enables this mode; the public shell stays legacy.
+const accessViewer=false;
+let accessCanOperate=false;
+function ownerFetch(input,options={}){
+ if(!accessViewer)return fetch(input,options);
+ const root='https://api.github.com/repos/gomatoday/japan-stock-system';
+ if(typeof input!=='string'||!input.startsWith(root+'/'))throw Error('ACCESS_ROUTE_INVALID');
+ const headers=new Headers({'X-Stock-Request':'1',Accept:'application/json'});
+ if(options.body!==undefined)headers.set('Content-Type','application/json');
+ return fetch('/api'+input.slice(root.length),{method:options.method??'GET',headers,body:options.body,signal:options.signal,credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
+}
+function decodeOwnerSnapshot(envelope){return accessViewer?envelope:decryptState(envelope,key);}
 let token='',key=null,view=null,revision=-1,page=0,sort=null,epoch=0,controller=null,lockTimer=null;
 const SIZE=100;
 const SIMPLE_POSITION_COLUMNS=[2,3,8,9,10,11];
@@ -204,7 +216,7 @@ let positionLayout=null;
 let lastViewTerminalRun=null;
 let lastProgress=null,runAccessFailed=false,runTimer=null,runBusy=false,progressBusy=false,dispatchBusy=false,dispatchRequest=null,dispatchController=null;
 let stopBusy=false,stopController=null,stopPendingId=null;
-function setDispatchButtons(){ $('executeStage').disabled=dispatchBusy||stopBusy;$('executeSbi').disabled=dispatchBusy||stopBusy;$('stopRun').disabled=dispatchBusy||stopBusy; }
+function setDispatchButtons(){const disabled=dispatchBusy||stopBusy||(accessViewer&&!accessCanOperate);$('executeStage').disabled=disabled;$('executeSbi').disabled=disabled;$('stopRun').disabled=disabled;}
 function stopMessage(m){$('stopStatus').textContent=m;}
 function stopResult(run){
  const id=run.id;
@@ -217,7 +229,7 @@ function stopResult(run){
 }
 async function stopCurrentRun(){
  if(!view||stopBusy||dispatchBusy)return;
- const t=$('operationToken').value.trim();if(!/^github_pat_[A-Za-z0-9_]{40,}$/.test(t)){stopMessage('上の実行専用トークンを入力してください。');return;}
+ const t=$('operationToken').value.trim();if(accessViewer?!accessCanOperate:!/^github_pat_[A-Za-z0-9_]{40,}$/.test(t)){stopMessage('上の実行専用トークンを入力してください。');return;}
  const n=epoch,c=new AbortController();stopController=c;stopBusy=true;setDispatchButtons();const timer=setTimeout(()=>c.abort(),25000);let sent=false,id=null;
  try{
   if(stopPendingId){const prior=await readStockRun(stopPendingId,t,{signal:c.signal});if(n!==epoch||!view)return;if(stopResult(prior))return;stopMessage('前回の停止要求の結果は未確定です。現在：'+prior.status+' ／ ID '+prior.id+'。GitHubで状態を確認してください。');return;}
@@ -260,7 +272,7 @@ async function executeStage(sbi=false){
  if(!view||dispatchBusy||stopBusy){if(sbi)dispatchMessage('処理中、または本人限定モード未接続です。',true);return;}
  const operation=sbi?'sbi_holdings_only':$('stageSelect').value,t=$('operationToken').value.trim();let payload=sbi?$('sbiEnvelope').value.trim():undefined;
  const message=m=>dispatchMessage(m,sbi);
- if(!(dailyOperations.includes(operation)||sbi)||!/^github_pat_[A-Za-z0-9_]{40,}$/.test(t)){ message('実行専用トークンを入力してください');return; }
+ if(!(dailyOperations.includes(operation)||sbi)||(accessViewer?!accessCanOperate:!/^github_pat_[A-Za-z0-9_]{40,}$/.test(t))){ message('実行専用トークンを入力してください');return; }
  if(sbi&&!payload){message('暗号化SBIデータが未入力です。SBI保有一覧でショートカットを実行し、コピーしたデータを貼り付けてください。');$('sbiEnvelope').focus();return;}
  if(sbi){try{payload=normalizeSbiEnvelope(payload);}catch{message('暗号化SBIデータの形式が不正です。ショートカットのpayloadを貼り付けてください。送信はしていません。');return;}}
  if(dispatchRequest&&!window.confirm('前の処理の最終状態を確認できていません。GitHubで終了を確認した場合だけ続行してください。未終了の場合は待機ジョブが置き換わる可能性があります。続行しますか？'))return;
@@ -303,13 +315,13 @@ function detailProgressContent(e){
  if(e.event==='CALCULATION_END')return '計算';
  return stageNames[e.phase||e.event]??String(e.event);
 }
-async function refreshProgress(){if(!view||progressBusy)return;progressBusy=true;const n=epoch;try{const r=await fetch('https://api.github.com/repos/gomatoday/japan-stock-system/contents/progress.json?ref=stock-run-progress',{headers:{Accept:'application/vnd.github.raw+json',Authorization:'Bearer '+token},credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)});if(r.status===404){if(n===epoch&&view)$('progressStatus').textContent='詳細ログは初回実行後に表示されます';return;}if(!r.ok)throw Error('HTTP');const raw=await r.text();if(raw.length>1000000)throw Error('SIZE');const snap=await decryptState(JSON.parse(raw),key);if(n!==epoch||!view)return;const p=snap.state;if(p.progressVersion!==1||!/^\d+$/.test(p.runId)||!Array.isArray(p.events)||p.events.length>180)throw Error('SCHEMA');lastProgress=p;updateDispatchFromProgress(p);if(p.events.at(-1)?.event==='END'&&p.runId!==lastViewTerminalRun){lastViewTerminalRun=p.runId;refresh({automatic:true});}renderRunFallback();$('progressRows').replaceChildren();for(const e of p.events.slice().reverse()){if(e.event==='PROGRESS'&&e.phase!=='history'&&e.done!==0&&e.done!==e.total)continue;if(e.event==='PROGRESS'&&e.phase==='history'&&e.done!==0&&e.done!==e.total)continue;const tr=document.createElement('tr');const values=[new Date(e.time).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}),detailProgressContent(e),detailProgressStatus(e), [e.phase==='history'&&Number.isFinite(e.done)&&Number.isFinite(e.total)?e.done+'/'+e.total+(Number.isFinite(e.success)?'（成功 '+e.success+'）':''):'',e.status,e.code,...(e.operation==='sbi_holdings_only'&&e.event==='ERROR'&&e.code?[sbiErrorHint(e.code)]:[]),...(Array.isArray(e.signals)?e.signals.map(f=>String(f.code)+' '+String(f.name)+'：'+String(f.label)+(f.continuing?'（継続）':'（新規）')):[]),...(Array.isArray(e.failures)?e.failures.map(f=>String(f.code)+':'+String(f.reason)):[]),Number.isFinite(e.errors)?'欠損 '+e.errors+'件':'',Number.isFinite(e.elapsedMs)?Math.round(e.elapsedMs/1000)+'秒':''].filter(Boolean).join(' ／ ')];for(const x of values){const td=document.createElement('td');td.textContent=x;tr.append(td);}$('progressRows').append(tr);}$('progressStatus').textContent='実行ID '+p.runId+' ／ 最新公開ログ（最大180件）';}catch{if(n===epoch&&view)$('progressStatus').textContent='詳細ログ取得不可：閲覧鍵・通信を確認';}finally{progressBusy=false;}}
+async function refreshProgress(){if(!view||progressBusy)return;progressBusy=true;const n=epoch;try{const r=await ownerFetch('https://api.github.com/repos/gomatoday/japan-stock-system/contents/progress.json?ref=stock-run-progress',{headers:{Accept:'application/vnd.github.raw+json',Authorization:'Bearer '+token},credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)});if(r.status===404){if(n===epoch&&view)$('progressStatus').textContent='詳細ログは初回実行後に表示されます';return;}if(!r.ok)throw Error('HTTP');const raw=await r.text();if(raw.length>1000000)throw Error('SIZE');const snap=await decodeOwnerSnapshot(JSON.parse(raw));if(n!==epoch||!view)return;const p=snap.state;if(p.progressVersion!==1||!/^\d+$/.test(p.runId)||!Array.isArray(p.events)||p.events.length>180)throw Error('SCHEMA');lastProgress=p;updateDispatchFromProgress(p);if(p.events.at(-1)?.event==='END'&&p.runId!==lastViewTerminalRun){lastViewTerminalRun=p.runId;refresh({automatic:true});}renderRunFallback();$('progressRows').replaceChildren();for(const e of p.events.slice().reverse()){if(e.event==='PROGRESS'&&e.phase!=='history'&&e.done!==0&&e.done!==e.total)continue;if(e.event==='PROGRESS'&&e.phase==='history'&&e.done!==0&&e.done!==e.total)continue;const tr=document.createElement('tr');const values=[new Date(e.time).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}),detailProgressContent(e),detailProgressStatus(e), [e.phase==='history'&&Number.isFinite(e.done)&&Number.isFinite(e.total)?e.done+'/'+e.total+(Number.isFinite(e.success)?'（成功 '+e.success+'）':''):'',e.status,e.code,...(e.operation==='sbi_holdings_only'&&e.event==='ERROR'&&e.code?[sbiErrorHint(e.code)]:[]),...(Array.isArray(e.signals)?e.signals.map(f=>String(f.code)+' '+String(f.name)+'：'+String(f.label)+(f.continuing?'（継続）':'（新規）')):[]),...(Array.isArray(e.failures)?e.failures.map(f=>String(f.code)+':'+String(f.reason)):[]),Number.isFinite(e.errors)?'欠損 '+e.errors+'件':'',Number.isFinite(e.elapsedMs)?Math.round(e.elapsedMs/1000)+'秒':''].filter(Boolean).join(' ／ ')];for(const x of values){const td=document.createElement('td');td.textContent=x;tr.append(td);}$('progressRows').append(tr);}$('progressStatus').textContent='実行ID '+p.runId+' ／ 最新公開ログ（最大180件）';}catch{if(n===epoch&&view)$('progressStatus').textContent='詳細ログ取得不可：閲覧鍵・通信を確認';}finally{progressBusy=false;}}
 
-async function refreshRuns(){if(!view||runBusy)return;runBusy=true;const n=epoch;try{const root='https://api.github.com/repos/gomatoday/japan-stock-system/actions/';const read=async path=>{const r=await fetch(root+path,{headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'},credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});if(!r.ok){const err=Error('HTTP '+r.status);if(r.status===403){let msg='';try{msg=(await r.json()).message??'';}catch{}err.reason=/resource not accessible/i.test(msg)?'トークン権限不足':/rate limit/i.test(msg)?'API利用上限':/saml|sso/i.test(msg)?'SSO認可不足':'アクセス拒否';}throw err;}return r.json();};const data=await read('workflows/stock-production.yml/runs?per_page=8');const rows=[];for(const run of (data.workflow_runs??[]).slice(0,8)){let progress=run.conclusion??run.status;if(run.status==='in_progress')try{const jobs=await read('runs/'+Number(run.id)+'/jobs');const steps=(jobs.jobs??[]).flatMap(j=>j.steps??[]);progress=steps.filter(s=>s.status==='completed').length+'/'+steps.length+' 工程：'+(steps.find(s=>s.status==='in_progress')?.name??'実行中');}catch{progress='実行中（工程詳細取得不可）';}rows.push([new Date(run.run_started_at??run.created_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}),run.event==='schedule'?'自動日次':String(run.display_title??'手動'),progress,Number(run.id)]);}if(n!==epoch||!view)return;runAccessFailed=false;updateDispatch(data.workflow_runs??[]);$('runRows').replaceChildren();for(const row of rows){const tr=document.createElement('tr');for(const v of row.slice(0,3)){const td=document.createElement('td');td.textContent=v;tr.append(td);}const td=document.createElement('td'),a=document.createElement('a');a.href='https://github.com/gomatoday/japan-stock-system/actions/runs/'+row[3];a.textContent='詳細ログ';a.target='_blank';a.rel='noopener noreferrer';td.append(a);tr.append(td);$('runRows').append(tr);}$('runStatus').textContent='更新 '+new Date().toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'});}catch(e){if(n===epoch&&view){runAccessFailed=true;$('runStatus').textContent='実行履歴API取得不可：'+(/^HTTP \d+$/.test(e.message)?e.message+' ／ ':'')+(e.reason?e.reason+' ／ ':'')+'閲覧専用トークンで実行履歴を取得できません。暗号化詳細ログを代替表示します（分析処理自体のエラーではなく、GitHub側の最終状態は未確認）。';renderRunFallback();}}finally{runBusy=false;}}
+async function refreshRuns(){if(!view||runBusy)return;runBusy=true;const n=epoch;try{const root='https://api.github.com/repos/gomatoday/japan-stock-system/actions/';const read=async path=>{const r=await ownerFetch(root+path,{headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'},credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});if(!r.ok){const err=Error('HTTP '+r.status);if(r.status===403){let msg='';try{msg=(await r.json()).message??'';}catch{}err.reason=/resource not accessible/i.test(msg)?'トークン権限不足':/rate limit/i.test(msg)?'API利用上限':/saml|sso/i.test(msg)?'SSO認可不足':'アクセス拒否';}throw err;}return r.json();};const data=await read('workflows/stock-production.yml/runs?per_page=8');const rows=[];for(const run of (data.workflow_runs??[]).slice(0,8)){let progress=run.conclusion??run.status;if(run.status==='in_progress')try{const jobs=await read('runs/'+Number(run.id)+'/jobs');const steps=(jobs.jobs??[]).flatMap(j=>j.steps??[]);progress=steps.filter(s=>s.status==='completed').length+'/'+steps.length+' 工程：'+(steps.find(s=>s.status==='in_progress')?.name??'実行中');}catch{progress='実行中（工程詳細取得不可）';}rows.push([new Date(run.run_started_at??run.created_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}),run.event==='schedule'?'自動日次':String(run.display_title??'手動'),progress,Number(run.id)]);}if(n!==epoch||!view)return;runAccessFailed=false;updateDispatch(data.workflow_runs??[]);$('runRows').replaceChildren();for(const row of rows){const tr=document.createElement('tr');for(const v of row.slice(0,3)){const td=document.createElement('td');td.textContent=v;tr.append(td);}const td=document.createElement('td'),a=document.createElement('a');a.href='https://github.com/gomatoday/japan-stock-system/actions/runs/'+row[3];a.textContent='詳細ログ';a.target='_blank';a.rel='noopener noreferrer';td.append(a);tr.append(td);$('runRows').append(tr);}$('runStatus').textContent='更新 '+new Date().toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'});}catch(e){if(n===epoch&&view){runAccessFailed=true;$('runStatus').textContent='実行履歴API取得不可：'+(/^HTTP \d+$/.test(e.message)?e.message+' ／ ':'')+(e.reason?e.reason+' ／ ':'')+'閲覧専用トークンで実行履歴を取得できません。暗号化詳細ログを代替表示します（分析処理自体のエラーではなく、GitHub側の最終状態は未確認）。';renderRunFallback();}}finally{runBusy=false;}}
 
 let publicPortfolio=null,publicStatus='未取得';
 async function loadPublicPortfolio(){
- try{const r=await fetch(new URL('public-portfolio.json',location.href),{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
+ try{const r=await ownerFetch(new URL('public-portfolio.json',location.href),{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
  if(r.status===404){publicStatus='未公開';return;}if(!r.ok)throw Error('HTTP');
  const body=await r.text();if(body.length>2*1024*1024)throw Error('SIZE');const p=JSON.parse(body),keys=(x,s)=>x&&typeof x==='object'&&Object.keys(x).sort().join(',')===s;
  if(!keys(p,'holdings,revision,syntheticOnly,totals,version')||p.version!==1||p.syntheticOnly!==false||!Number.isSafeInteger(p.revision)||p.revision<0||!Array.isArray(p.holdings)||p.holdings.length>5000||!keys(p.totals,'costBasis,count')||p.totals.count!==p.holdings.length)throw Error('SCHEMA');
@@ -324,7 +336,7 @@ function lock(reason='一般公開モード'){
  $('auth').hidden=false;$('lock').hidden=true;$('refresh').hidden=true;$('controls').hidden=true;$('pager').hidden=true;$('unlock').disabled=false;$('unlockCombined').disabled=false;$('copyCombined').disabled=false;
  render();
 }
-function resetTimer(){clearTimeout(lockTimer);lockTimer=setTimeout(()=>lock('操作時間切れ・ロック済み'),15*60*1000);}
+function resetTimer(){clearTimeout(lockTimer);lockTimer=setTimeout(()=>{lock('操作時間切れ・ロック済み');if(accessViewer)location.assign('/cdn-cgi/access/logout');},15*60*1000);}
 // Display-only rounding; sorting, portfolio aggregation and trading calculations use the original data.
 function integerDisplay(v){return (Math.abs(v)<0.5?0:v).toLocaleString('ja-JP',{maximumFractionDigits:0});}
 function showValue(v,kind,i){if(v==null||v==='')return '—';if(typeof v==='number'){if(kind==='positions')return i===10?((v*100).toFixed(2)==='-0.00'?'0.00':(v*100).toFixed(2))+'%':integerDisplay(v);return v.toLocaleString('ja-JP',{maximumFractionDigits:6});}return String(v);}
@@ -449,25 +461,25 @@ async function refresh({automatic=false}={}){
  if(automatic&&(!view||controller||document.hidden))return;
  const requestEpoch=epoch;controller?.abort();const c=new AbortController();controller=c;const timeout=setTimeout(()=>c.abort(),25000);$('refresh').disabled=true;if(!automatic)$('message').textContent='取得中';
  try{
-  const r=await fetch(url,{headers:{Accept:'application/vnd.github.raw+json',Authorization:'Bearer '+token},credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:c.signal});
+  const r=await ownerFetch(url,{headers:{Accept:'application/vnd.github.raw+json',Authorization:'Bearer '+token},credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:c.signal});
   if(!r.ok)throw Error('GitHub HTTP '+r.status);
   const reader=r.body.getReader();let size=0;const chunks=[];while(true){const x=await reader.read();if(x.done)break;size+=x.value.length;if(size>46*1024*1024){await reader.cancel();throw Error('SIZE');}chunks.push(x.value);}
-  const snap=await decryptState(JSON.parse(await new Blob(chunks).text()),key);
+  const snap=await decodeOwnerSnapshot(JSON.parse(await new Blob(chunks).text()));
   if(requestEpoch!==epoch)return;
-  const v=snap.state;if(v.viewerVersion!==1||!v.tables||Object.entries(columns).some(([k,h])=>!Array.isArray(v.tables[k])||v.tables[k].length>50000||v.tables[k].some(r=>!Array.isArray(r)||r.length!==h.length||r.some(x=>typeof x!=='string'&&typeof x!=='number'&&typeof x!=='boolean'))))throw Error('VIEW_SCHEMA');
+  if(!Number.isSafeInteger(snap?.revision)||snap.revision<0)throw Error('VIEW_SCHEMA');const v=snap.state;if(v.viewerVersion!==1||!v.tables||Object.entries(columns).some(([k,h])=>!Array.isArray(v.tables[k])||v.tables[k].length>50000||v.tables[k].some(r=>!Array.isArray(r)||r.length!==h.length||r.some(x=>typeof x!=='string'&&typeof x!=='number'&&typeof x!=='boolean'))))throw Error('VIEW_SCHEMA');
   if(snap.revision<revision)throw Error('STALE');
   if(automatic&&snap.revision===revision&&v.previousAnalysisDate===view.previousAnalysisDate&&JSON.stringify(v.portfolioHistory??[])===JSON.stringify(view.portfolioHistory??[])){$('viewRefreshStatus').textContent='最新の公開済みデータ：Rev. '+revision;confirmPositionPublication();return;}
   revision=snap.revision;view=v;$('liveRunPanel').hidden=false;$('stagePanel').hidden=false;$('copyAllLogs').disabled=false;if(!runTimer){refreshRuns();refreshProgress();runTimer=setInterval(()=>{if(!document.hidden){refreshRuns();refreshProgress();refresh({automatic:true});}},30000);}$('auth').hidden=true;$('lock').hidden=false;$('refresh').hidden=false;$('controls').hidden=false;$('pager').hidden=false;
-  $('status').textContent='本人限定モード ／ 分析基準日 '+(v.analysisDate||'未実行')+' ／ SBI '+(v.syncTime||'未同期')+' ／ Rev. '+revision;
+  $('status').textContent=(accessViewer?'本人限定モード（Access認証済）':'本人限定モード')+' ／ 分析基準日 '+(v.analysisDate||'未実行')+' ／ SBI '+(v.syncTime||'未同期')+' ／ Rev. '+revision;
   $('viewRefreshStatus').hidden=false;$('viewRefreshStatus').textContent='データ反映済み：Rev. '+revision+(v.evaluationPending?' ／ SBI同期済・価格評価待ち':'');$('message').textContent='取得・復号完了';if(!automatic)resetTimer();render();confirmPositionPublication();
   // Give native password managers a visible successful form transition; never persist credentials ourselves.
   if(!automatic){const loginEpoch=epoch;setTimeout(()=>{if(epoch===loginEpoch){$('token').value='';$('key').value='';$('combined').value='';}},800);}
- }catch(e){if(requestEpoch!==epoch)return;const message=/^GitHub HTTP \d+$/.test(e.message)?e.message:'取得・復号失敗：通信、閲覧鍵、初期化状態を確認してください。';if(automatic&&view){$('viewRefreshStatus').textContent='自動更新未確認：Rev. '+revision+' を表示中。'+message;return;}lock('未接続');$('message').textContent=message;}
+ }catch(e){if(requestEpoch!==epoch)return;const message=/^GitHub HTTP \d+$/.test(e.message)?e.message:'取得・復号失敗：通信、閲覧鍵、初期化状態を確認してください。';if(accessViewer&&(/^GitHub HTTP (401|403)$/.test(e.message)||e.name==='TypeError')){lock('Access認証の再確認が必要');$('message').textContent='認証期限または接続状態を確認し、再接続してください。';return;}if(automatic&&view){$('viewRefreshStatus').textContent='自動更新未確認：Rev. '+revision+' を表示中。'+message;return;}lock('未接続');$('message').textContent=message;}
  finally{clearTimeout(timeout);if(requestEpoch===epoch&&controller===c){controller=null;$('refresh').disabled=false;}}
 }
 function switchAuthMode(){const combined=$('authMode').value==='combined';$('separateForm').hidden=combined;$('combinedForm').hidden=!combined;}
 $('authMode').onchange=switchAuthMode;
-async function authenticate(t,k){const n=++epoch;$('unlock').disabled=true;$('unlockCombined').disabled=true;$('copyCombined').disabled=true;try{if(!/^github_pat_[A-Za-z0-9_]{40,}$/.test(t))throw Error('TOKEN');const imported=await importKey(k);if(n!==epoch)return;token=t;key=imported;await refresh();}catch{if(n===epoch){lock('未接続');$('message').textContent='閲覧用トークン・鍵の形式を確認してください。';}}}
+async function authenticate(t,k){if(accessViewer)return;const n=++epoch;$('unlock').disabled=true;$('unlockCombined').disabled=true;$('copyCombined').disabled=true;try{if(!/^github_pat_[A-Za-z0-9_]{40,}$/.test(t))throw Error('TOKEN');const imported=await importKey(k);if(n!==epoch)return;token=t;key=imported;await refresh();}catch{if(n===epoch){lock('未接続');$('message').textContent='閲覧用トークン・鍵の形式を確認してください。';}}}
 $('separateForm').onsubmit=e=>{e.preventDefault();const t=$('token').value.trim(),k=$('key').value.trim();$('token').value='';$('key').value='';authenticate(t,k);};
 $('combinedForm').onsubmit=e=>{e.preventDefault();const parts=$('combined').value.trim().split(':');if(parts.length!==2||!parts[0]||!parts[1]){$('message').textContent='閲覧トークン:閲覧鍵 の形式で入力してください。';return;}authenticate(parts[0],parts[1]);};
 $('copyCombined').onclick=async()=>{const t=$('token').value.trim(),k=$('key').value.trim();try{if(!/^github_pat_[A-Za-z0-9_]{40,}$/.test(t))throw Error('TOKEN');await importKey(k);await navigator.clipboard.writeText(t+':'+k);$('message').textContent='結合した閲覧資格情報をコピーしました。信頼できるパスワード管理にだけ保存し、使用後はクリップボードを消去してください。';}catch{$('message').textContent='トークン・鍵の入力、またはクリップボード許可を確認してください。';}};
@@ -487,9 +499,12 @@ $('copyAllLogs').onclick=async()=>{
 };
 function stageHint(){$('stageHint').textContent='一括実行は全工程、個別実行もポジション管理・売買シグナル・成績まで更新します。当日の確定済み上流データは再利用し、必要な場合は前工程から取得します。ポジション管理単独は保有株評価を優先し、当日の全銘柄分析がない場合は新規買い判定を保留します。手動実行は直近の確定取引日が対象（営業日15:40より前・休場日は前営業日）。外部自動起動に対応（設定推奨17:00）、GitHub内蔵の予備起動は18:45です。同日一括結果が保存済みなら自動再実行を省略します。信用・空売りは公表済みの資料を使用します。';}$('stageSelect').onchange=stageHint;stageHint();$('executeStage').onclick=()=>executeStage(false);$('executeSbi').onclick=()=>executeStage(true);$('stopRun').onclick=stopCurrentRun;
 
-$('lock').onclick=()=>lock();$('refresh').onclick=()=>refresh();$('view').onchange=()=>{sort=null;page=0;render();};$('search').oninput=()=>{page=0;render();};$('large').onchange=()=>{page=0;render();};$('prev').onclick=()=>{page--;render();};$('next').onclick=()=>{page++;render();};
+$('lock').onclick=()=>{lock();if(accessViewer)location.assign('/cdn-cgi/access/logout');};$('refresh').onclick=()=>refresh();$('view').onchange=()=>{sort=null;page=0;render();};$('search').oninput=()=>{page=0;render();};$('large').onchange=()=>{page=0;render();};$('prev').onclick=()=>{page--;render();};$('next').onclick=()=>{page++;render();};
 // Keep credentials in memory when switching apps; explicit lock, page navigation and idle timeout remain.
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&view){refreshRuns();refreshProgress();refresh({automatic:true});}});
 window.addEventListener('pagehide',()=>lock());for(const name of ['pointerdown','keydown'])document.addEventListener(name,()=>{if(view)resetTimer();},{passive:true});
-for(const [k,t] of Object.entries(titles)){const o=document.createElement('option');o.value=k;o.textContent=t;$('view').append(o);}render();loadPublicPortfolio();
+for(const [k,t] of Object.entries(titles)){const o=document.createElement('option');o.value=k;o.textContent=t;$('view').append(o);}render();if(accessViewer){
+ const start=async()=>{const n=++epoch;try{const r=await fetch('/api/session',{headers:{'X-Stock-Request':'1'},credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('ACCESS_SESSION');const x=await r.json();if(n!==epoch)return;if(x.ok!==true)throw Error('ACCESS_SESSION');accessCanOperate=x.operations===true;setDispatchButtons();$('accessOperationStatus').textContent=accessCanOperate?'実行権限：有効':'閲覧専用（実行権限未設定）';await refresh();}catch{if(n===epoch){lock('Access未接続');$('message').textContent='Access認証またはWorkerの設定を確認してください。';}}};
+ $('accessReconnect').onclick=()=>location.reload();start();
+}else loadPublicPortfolio();
 </script></body></html>

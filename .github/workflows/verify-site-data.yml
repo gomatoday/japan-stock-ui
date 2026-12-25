@@ -97,7 +97,33 @@ jobs:
             writeFileSync('preview.json',output,{flag:'wx',mode:0o600})
             const check=JSON.parse(readFileSync('preview.json','utf8'))
             if(JSON.stringify(check)!==output||check.date!==date||!check.comparison.every(row=>Array.isArray(row)&&row.length>=21)) process.exit(27)
-            if(check.dataErrors.length||input.failures.size||check.noTradeCandidates.length) process.exit(28)
+            if(check.dataErrors.length||input.failures.size||check.noTradeCandidates.length) {
+              const flags=new Set()
+              const classify=(item,reason)=>{
+                if(item==='株価履歴・RS') flags.add('HISTORY')
+                else if(item==='比較用株価・企業情報') flags.add('COMPARISON')
+                else if(item==='信用情報') flags.add('MARGIN')
+                else if(item==='空売り情報') flags.add('SHORT')
+                else if(item==='信用・空売り情報') flags.add('SUPPLY')
+                else if(typeof item==='string'&&item.startsWith('決算情報')) flags.add('EARNINGS')
+                else flags.add('OTHER_INPUT')
+                const r=typeof reason==='string'?reason.match(/^[A-Z][A-Z0-9_]{2,60}(?=:|$)/)?.[0]:''
+                if(r==='PROVIDER_BLOCKED'||['HTTP_403','HTTP_429'].includes(r)) flags.add('PROVIDER_ACCESS')
+                else if(/^NETWORK_|^HTTP_5|^REQUEST_(?:TIMEOUT|ABORTED)|^HTTP_408$/.test(r??'')) flags.add('TRANSIENT')
+                else if(/DATE|SESSION|STALE/.test(r??'')) flags.add('DATE_CHECK')
+                else if(/PARSE|LAYOUT|SCHEMA|INVALID|DECODE/.test(r??'')) flags.add('FORMAT_CHECK')
+                else if(/MISSING|UNAVAILABLE|NOT_QUALIFIED|NO_RESULT|NO_DATA|EMPTY|FAILED|UNVERIFIED/.test(r??'')) flags.add('INPUT_UNVERIFIED')
+                else flags.add('OTHER_REASON')
+              }
+              for(const e of check.dataErrors) {
+                if(!e||!Array.isArray(e.items)||!e.items.length) flags.add('OTHER_INPUT')
+                else for(const item of e.items) classify(item,e.reasons?.[item])
+              }
+              for(const [key,reason] of input.failures) classify(typeof key==='string'?key.split('|')[1]:'',reason)
+              if(check.noTradeCandidates.length) flags.add('NO_TRADE')
+              writeFileSync('diagnostic-flags.txt',[...flags].sort().join('\n')+'\n',{flag:'wx',mode:0o600})
+              process.exit(28)
+            }
           } catch {process.exit(phase)}
           JS
           case "${rc:-0}" in
@@ -108,6 +134,13 @@ jobs:
             23|24) echo 'Supplement or date validation failed'; exit 1 ;;
             25|26) echo 'Incomplete daily calculation'; exit 1 ;;
             27) echo 'Preview validation failed'; exit 1 ;;
-            28) echo 'Preview generated with missing data; not accepted'; exit 1 ;;
+            28)
+              echo 'Preview generated with missing data; not accepted'
+              for code in HISTORY COMPARISON MARGIN SHORT SUPPLY EARNINGS OTHER_INPUT PROVIDER_ACCESS TRANSIENT DATE_CHECK FORMAT_CHECK INPUT_UNVERIFIED OTHER_REASON NO_TRADE; do
+                if [[ -f diagnostic-flags.txt ]] && grep -Fxq "$code" diagnostic-flags.txt; then
+                  echo "Diagnostic: $code"
+                fi
+              done
+              exit 1 ;;
             *) echo 'Validation stopped'; exit 1 ;;
           esac

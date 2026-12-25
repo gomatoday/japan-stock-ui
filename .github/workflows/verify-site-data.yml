@@ -18,10 +18,16 @@ jobs:
       github.triggering_actor == github.repository_owner &&
       github.run_attempt == '1'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 180
     environment: site-build-check
     steps:
-      - name: Validate synthetic build
+      - name: Prepare isolated dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/site-python"
+          "$RUNNER_TEMP/site-python/bin/python" -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: openpyxl==3.1.5 xlrd==2.0.2 pymupdf==1.26.5 et-xmlfile==2.0.0
+      - name: Validate site preview
         shell: bash
         env:
           BUILD_INPUT: ${{ secrets.SITE_BUILD_INPUT }}
@@ -52,3 +58,56 @@ jobs:
           unset BUILD_INPUT
           env -i TZ=Asia/Tokyo "$node24" verify.mjs >/dev/null 2>&1
           echo 'Synthetic site data check passed'
+          rc=0
+          env -i TZ=Asia/Tokyo PATH="$RUNNER_TEMP/site-python/bin:/usr/bin:/bin" "$node24" --input-type=module - >/dev/null 2>&1 <<'JS' || rc=$?
+          import {createClient,fetchUniverse,collectDailyInputs} from './src/live-providers.mjs'
+          import {acquireOfficialSupplement} from './src/jpx-live-supplement.mjs'
+          import {calculateDaily} from './src/daily-pipeline.mjs'
+          import {isMarketOpenOn} from './src/calendar.mjs'
+          import {toDateKey_} from './src/market-utils.mjs'
+          import {writeFileSync,readFileSync} from 'node:fs'
+          const today = new Date()
+          if (today.getHours()<17) {today.setDate(today.getDate()-1);today.setHours(18,0,0,0)}
+          for(let i=0; i<14 && !isMarketOpenOn(today); i++) today.setDate(today.getDate()-1)
+          if(!isMarketOpenOn(today)) process.exit(20)
+          const date=toDateKey_(today)
+          let phase=21
+          try {
+            const client=createClient()
+            const input=await collectDailyInputs(client,{},{
+              today,earningsMode:'gas',
+              loadUniverse:async (c,o)=>{
+                const rows=await fetchUniverse(c,{...o,filterDelisted:true})
+                phase=22
+                return rows
+              },
+              loadSupplement:(rows,day,opts)=>{
+                phase=23
+                const data=acquireOfficialSupplement(rows,day,{...opts,approved:true,supplyOnly:true,marginFrequency:'daily'})
+                phase=24
+                return data.input
+              }
+            })
+            phase=25
+            if(!input || input.date!==date || !input.history.size || !input.officialSupplement) process.exit(25)
+            const {status,result}=calculateDaily({},input,{today,allowPartial:true})
+            if(status!=='STAGE_COMPLETED'||result.date!==date||!result.comparison.length) process.exit(26)
+            phase=27
+            const output=JSON.stringify(result)
+            writeFileSync('preview.json',output,{flag:'wx',mode:0o600})
+            const check=JSON.parse(readFileSync('preview.json','utf8'))
+            if(JSON.stringify(check)!==output||check.date!==date||!check.comparison.every(row=>Array.isArray(row)&&row.length>=21)) process.exit(27)
+            if(check.dataErrors.length||input.failures.size||check.noTradeCandidates.length) process.exit(28)
+          } catch {process.exit(phase)}
+          JS
+          case "${rc:-0}" in
+            0) echo 'Daily preview validated' ;;
+            20) echo 'Calendar unavailable'; exit 1 ;;
+            21) echo 'Roster unavailable'; exit 1 ;;
+            22) echo 'Market history or comparison unavailable'; exit 1 ;;
+            23|24) echo 'Supplement or date validation failed'; exit 1 ;;
+            25|26) echo 'Incomplete daily calculation'; exit 1 ;;
+            27) echo 'Preview validation failed'; exit 1 ;;
+            28) echo 'Preview generated with missing data; not accepted'; exit 1 ;;
+            *) echo 'Validation stopped'; exit 1 ;;
+          esac

@@ -18,7 +18,7 @@ jobs:
       github.triggering_actor == github.repository_owner &&
       github.run_attempt == '1'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 180
     environment: site-build-check
     steps:
       - name: Prepare isolated dependencies
@@ -27,23 +27,25 @@ jobs:
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/site-python"
           "$RUNNER_TEMP/site-python/bin/python" -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: openpyxl==3.1.5 xlrd==2.0.2 pymupdf==1.26.5 et-xmlfile==2.0.0
-      - name: Validate public source report coverage
+      - name: Validate site preview
         shell: bash
         env:
           BUILD_INPUT: ${{ secrets.SITE_BUILD_INPUT }}
+          BUILD_PATCH: ${{ secrets.SITE_BUILD_PATCH }}
+          IRBANK_KEY: ${{ secrets.IRBANK_API_KEY }}
           TZ: Asia/Tokyo
         run: |
           set -euo pipefail
           set +x
           umask 077
-          [[ -n "${BUILD_INPUT:-}" && -z "${RUNNER_DEBUG:-}" ]] || exit 1
-          export -n BUILD_INPUT
+          [[ -n "${BUILD_INPUT:-}" && -n "${BUILD_PATCH:-}" && -n "${IRBANK_KEY:-}" && -z "${RUNNER_DEBUG:-}" ]] || exit 1
+          export -n BUILD_INPUT BUILD_PATCH IRBANK_KEY
           dir=$(mktemp -d "$RUNNER_TEMP/site.XXXXXXXX")
           trap 'rm -rf -- "$dir"' EXIT
           cd "$dir"
           node24=$(find "$RUNNER_TOOL_CACHE/node" -path '*/24.*/x64/bin/node' -type f | sort -V | tail -1)
           [[ -x "$node24" ]] || exit 1
-          export BUILD_INPUT
+          export BUILD_INPUT BUILD_PATCH
           "$node24" - >/dev/null 2>&1 <<'JS'
           const fs = require('node:fs')
           const value = process.env.BUILD_INPUT
@@ -54,8 +56,14 @@ jobs:
             if (!/^(?:(?:src|scripts)\/[a-z0-9-]+\.(?:mjs|py|json)|(?:verify|fixture)\.mjs)$/.test(file)) process.exit(1)
             fs.writeFileSync(file, data, {flag:'wx',mode:0o600})
           }
+          const patch=process.env.BUILD_PATCH
+          if(require('node:crypto').createHash('sha256').update(patch).digest('hex')!=='dcd06fe2016f3cfa3c406a084bb9923d174cd800c40e94d812f46b4c4118206c')process.exit(1)
+          const overlay=JSON.parse(require('node:zlib').brotliDecompressSync(Buffer.from(patch,'base64'),{maxOutputLength:128000}))
+          const allowed=['scripts/jpx-normalized-qualification.py','src/daily-pipeline.mjs','src/irbank-fallback.mjs','src/jpx-official-input.mjs']
+          if(Object.keys(overlay).length!==allowed.length||!allowed.every(f=>typeof overlay[f]==='string'))process.exit(1)
+          for(const f of allowed)fs.writeFileSync(f,overlay[f],{mode:0o600})
           JS
-          unset BUILD_INPUT
+          unset BUILD_INPUT BUILD_PATCH
           env -i TZ=Asia/Tokyo "$node24" verify.mjs >/dev/null 2>&1
           echo 'Synthetic site data check passed'
           env -i TZ=Asia/Tokyo PATH="$RUNNER_TEMP/site-python/bin:/usr/bin:/bin" "$node24" --input-type=module - >/dev/null 2>&1 <<'JS'
@@ -89,9 +97,120 @@ jobs:
           if result['report_failures']:flags.add('REPORT_FETCH_OR_PARSE_FAILURE')
           if result['recovered_previous_ratio_rows']:flags.add('PREVIOUS_RECOVERED')
           if not result['missing_by_code']:flags.add('NO_MISSING')
+          partial=[r for r in result['metrics'].values() if r['status']=='DISCLOSED_PREVIOUS_NOT_APPLICABLE']
+          assert result['downloaded_reports']==result['expected_reports'] and partial
+          assert all(r['instChange'] is None and isinstance(r['instRatio'],(int,float)) for r in partial)
           with open('probe-flags.txt','x') as f:f.write('\n'.join(sorted(flags))+'\n')
           PY
-          for code in JPX_SHORT_INVALID JPX_SHORT_REPORTS_INCOMPLETE JPX_SHORT_PREVIOUS_RATIO_MISSING REPORTS_COMPLETE REPORTS_INCOMPLETE PREVIOUS_BLANK PREVIOUS_FORMAT PREVIOUS_DATE_ABSENT PREVIOUS_VALUE_ABSENT PREVIOUS_CONFLICT PREVIOUS_UNKNOWN REPORT_FETCH_OR_PARSE_FAILURE PREVIOUS_RECOVERED NO_MISSING; do
-            if grep -Fxq "$code" probe-flags.txt; then echo "Probe: $code"; fi
-          done
-          echo 'Public report probe completed'
+          echo 'Public report coverage and nonapplicable fields validated'
+          env -i TZ=Asia/Tokyo PATH="$RUNNER_TEMP/site-python/bin:/usr/bin:/bin" IRBANK_API_KEY="$IRBANK_KEY" "$node24" --input-type=module - >/dev/null 2>&1 <<'JS'
+          import {createIRBANKFallback} from './src/irbank-fallback.mjs'
+          import {createClient,fetchYahoo} from './src/live-providers.mjs'
+          import {assertDatedHistory} from './src/dated-market-input.mjs'
+          const key=process.env.IRBANK_API_KEY
+          delete process.env.IRBANK_API_KEY
+          const date='2026-12-25',code='7203'
+          const raw=assertDatedHistory(await fetchYahoo(createClient(),code,'3mo',{serial:true}),date)
+          const copy=structuredClone(raw),r=copy.payload.chart.result[0],q=r.indicators.quote[0],i=r.timestamp.length-1
+          for(const k of ['open','high','low','close','volume'])q[k][i]=null
+          r.indicators.adjclose[0].adjclose[i]=null
+          const f=createIRBANKFallback({key,maxRequests:1})
+          const result=await f.repair(code,date,copy)
+          if(result.status!=='REPAIRED'||f.count!==1)process.exit(1)
+          const a=raw.payload.chart.result[0],b=result.response.payload.chart.result[0]
+          if(a.timestamp.length!==b.timestamp.length||a.timestamp.some((v,i)=>v!==b.timestamp[i])||Math.abs(a.indicators.quote[0].close.at(-1)-b.indicators.quote[0].close.at(-1))>0.01)process.exit(1)
+          JS
+          echo 'Free-plan bounded source repair validated'
+          rc=0
+          env -i TZ=Asia/Tokyo PATH="$RUNNER_TEMP/site-python/bin:/usr/bin:/bin" IRBANK_API_KEY="$IRBANK_KEY" "$node24" --input-type=module - >/dev/null 2>&1 <<'JS' || rc=$?
+          import {createClient,fetchUniverse,collectDailyInputs} from './src/live-providers.mjs'
+          import {acquireOfficialSupplement} from './src/jpx-live-supplement.mjs'
+          import {calculateDaily} from './src/daily-pipeline.mjs'
+          import {createIRBANKFallback} from './src/irbank-fallback.mjs'
+          const key=process.env.IRBANK_API_KEY
+          delete process.env.IRBANK_API_KEY
+          const sourceProof=new Set()
+          import {isMarketOpenOn} from './src/calendar.mjs'
+          import {toDateKey_} from './src/market-utils.mjs'
+          import {writeFileSync,readFileSync} from 'node:fs'
+          const today = new Date()
+          if (today.getHours()<17) {today.setDate(today.getDate()-1);today.setHours(18,0,0,0)}
+          for(let i=0; i<14 && !isMarketOpenOn(today); i++) today.setDate(today.getDate()-1)
+          if(!isMarketOpenOn(today)) process.exit(20)
+          const date=toDateKey_(today)
+          let phase=21
+          try {
+            const client=createClient()
+            const input=await collectDailyInputs(client,{},{
+              today,earningsMode:'gas',irbankFallback:createIRBANKFallback({key,maxRequests:100}),
+              onDiagnostic:d=>{if(d.event==='DATA_FALLBACK'&&d.source==='IRBANK'&&d.method==='IRBANK_NO_TRADE_CANDIDATE'&&d.result==='NO_TRADE_CANDIDATE')sourceProof.add(d.code)},
+              loadUniverse:async (c,o)=>{
+                const rows=await fetchUniverse(c,{...o,filterDelisted:true})
+                phase=22
+                return rows
+              },
+              loadSupplement:(rows,day,opts)=>{
+                phase=23
+                const data=acquireOfficialSupplement(rows,day,{...opts,approved:true,supplyOnly:true,marginFrequency:'daily'})
+                phase=24
+                return data.input
+              }
+            })
+            phase=25
+            if(!input || input.date!==date || !input.history.size || !input.officialSupplement) process.exit(25)
+            const {status,result}=calculateDaily({},input,{today,allowPartial:true})
+            if(status!=='STAGE_COMPLETED'||result.date!==date||!result.comparison.length) process.exit(26)
+            phase=27
+            const output=JSON.stringify(result)
+            writeFileSync('preview.json',output,{flag:'wx',mode:0o600})
+            const check=JSON.parse(readFileSync('preview.json','utf8'))
+            if(JSON.stringify(check)!==output||check.date!==date||!check.comparison.every(row=>Array.isArray(row)&&row.length>=21)) process.exit(27)
+            const noTradeVerified=[...input.noTrade].every(k=>sourceProof.has(k.split('|')[0]))&&check.noTradeCandidates.every(e=>sourceProof.has(e.code)&&e.items.every(i=>input.noTrade.has(e.code+'|'+i)))
+            if(check.dataErrors.length||input.failures.size||!noTradeVerified) {
+              const flags=new Set()
+              const classify=(item,reason)=>{
+                if(item==='株価履歴・RS') flags.add('HISTORY')
+                else if(item==='比較用株価・企業情報') flags.add('COMPARISON')
+                else if(item==='信用情報') flags.add('MARGIN')
+                else if(item==='空売り情報') flags.add('SHORT')
+                else if(item==='信用・空売り情報') flags.add('SUPPLY')
+                else if(typeof item==='string'&&item.startsWith('決算情報')) flags.add('EARNINGS')
+                else flags.add('OTHER_INPUT')
+                const r=typeof reason==='string'?reason.match(/^[A-Z][A-Z0-9_]{2,60}(?=:|$)/)?.[0]:''
+                if(r==='PROVIDER_BLOCKED'||['HTTP_403','HTTP_429'].includes(r)) flags.add('PROVIDER_ACCESS')
+                else if(/^NETWORK_|^HTTP_5|^REQUEST_(?:TIMEOUT|ABORTED)|^HTTP_408$/.test(r??'')) flags.add('TRANSIENT')
+                else if(/DATE|SESSION|STALE/.test(r??'')) flags.add('DATE_CHECK')
+                else if(/PARSE|LAYOUT|SCHEMA|INVALID|DECODE/.test(r??'')) flags.add('FORMAT_CHECK')
+                else if(/MISSING|UNAVAILABLE|NOT_QUALIFIED|NO_RESULT|NO_DATA|EMPTY|FAILED|UNVERIFIED/.test(r??'')) flags.add('INPUT_UNVERIFIED')
+                else flags.add('OTHER_REASON')
+              }
+              for(const e of check.dataErrors) {
+                if(!e||!Array.isArray(e.items)||!e.items.length) flags.add('OTHER_INPUT')
+                else for(const item of e.items) classify(item,e.reasons?.[item])
+              }
+              for(const [key,reason] of input.failures) classify(typeof key==='string'?key.split('|')[1]:'',reason)
+              if(!noTradeVerified) flags.add('NO_TRADE')
+              writeFileSync('diagnostic-flags.txt',[...flags].sort().join('\n')+'\n',{flag:'wx',mode:0o600})
+              process.exit(28)
+            }
+          } catch {process.exit(phase)}
+          JS
+          unset IRBANK_KEY
+          case "${rc:-0}" in
+            0) echo 'Daily preview validated' ;;
+            20) echo 'Calendar unavailable'; exit 1 ;;
+            21) echo 'Roster unavailable'; exit 1 ;;
+            22) echo 'Market history or comparison unavailable'; exit 1 ;;
+            23|24) echo 'Supplement or date validation failed'; exit 1 ;;
+            25|26) echo 'Incomplete daily calculation'; exit 1 ;;
+            27) echo 'Preview validation failed'; exit 1 ;;
+            28)
+              echo 'Preview generated with missing data; not accepted'
+              for code in HISTORY COMPARISON MARGIN SHORT SUPPLY EARNINGS OTHER_INPUT PROVIDER_ACCESS TRANSIENT DATE_CHECK FORMAT_CHECK INPUT_UNVERIFIED OTHER_REASON NO_TRADE; do
+                if [[ -f diagnostic-flags.txt ]] && grep -Fxq "$code" diagnostic-flags.txt; then
+                  echo "Diagnostic: $code"
+                fi
+              done
+              exit 1 ;;
+            *) echo 'Validation stopped'; exit 1 ;;
+          esac

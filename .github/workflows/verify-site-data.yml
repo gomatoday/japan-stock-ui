@@ -1,0 +1,54 @@
+name: Validate site data build
+on:
+  push:
+    branches: [stock-free-isolated]
+    paths: ['.ci/verify-site-data']
+permissions: {}
+concurrency:
+  group: isolated-site-validation
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: >-
+      github.repository == 'gomatoday/japan-stock-ui' &&
+      github.event.repository.visibility == 'public' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/stock-free-isolated' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: site-build-check
+    steps:
+      - name: Validate synthetic build
+        shell: bash
+        env:
+          BUILD_INPUT: ${{ secrets.SITE_BUILD_INPUT }}
+          TZ: Asia/Tokyo
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          [[ -n "${BUILD_INPUT:-}" && -z "${RUNNER_DEBUG:-}" ]] || exit 1
+          export -n BUILD_INPUT
+          dir=$(mktemp -d "$RUNNER_TEMP/site.XXXXXXXX")
+          trap 'rm -rf -- "$dir"' EXIT
+          cd "$dir"
+          node24=$(find "$RUNNER_TOOL_CACHE/node" -path '*/24.*/x64/bin/node' -type f | sort -V | tail -1)
+          [[ -x "$node24" ]] || exit 1
+          export BUILD_INPUT
+          "$node24" - >/dev/null 2>&1 <<'JS'
+          const fs = require('node:fs')
+          const value = process.env.BUILD_INPUT
+          if (require('node:crypto').createHash('sha256').update(value).digest('hex') !== '825956746b468b4dec37bd3c70ee1d6fa1a560e985ddd433dea3a7d65acaeab4') process.exit(1)
+          const files = JSON.parse(require('node:zlib').brotliDecompressSync(Buffer.from(value,'base64'),{maxOutputLength:512000}))
+          for (const dir of ['src','scripts']) fs.mkdirSync(dir)
+          for (const [file,data] of Object.entries(files)) {
+            if (!/^(?:(?:src|scripts)\/[a-z0-9-]+\.(?:mjs|py|json)|(?:verify|fixture)\.mjs)$/.test(file)) process.exit(1)
+            fs.writeFileSync(file, data, {flag:'wx',mode:0o600})
+          }
+          JS
+          unset BUILD_INPUT
+          env -i TZ=Asia/Tokyo "$node24" verify.mjs >/dev/null 2>&1
+          echo 'Synthetic site data check passed'

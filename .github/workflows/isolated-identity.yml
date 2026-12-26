@@ -1,0 +1,61 @@
+name: Verify isolated job identity
+on:
+  push:
+    branches: [stock-free-isolated]
+    paths: ['.github/workflows/isolated-identity.yml']
+permissions: {}
+concurrency:
+  group: isolated-site-validation
+  cancel-in-progress: false
+jobs:
+  identity:
+    if: >-
+      github.repository == 'gomatoday/japan-stock-ui' &&
+      github.event.repository.visibility == 'public' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/stock-free-isolated' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      id-token: write
+    steps:
+      - name: Verify identity without data access
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          [[ -z "${RUNNER_DEBUG:-}" ]] || exit 1
+          node --input-type=module <<'JS'
+          import {verify,createPublicKey} from 'node:crypto';
+          const check=x=>{if(!x)throw Error()};
+          const json=async(url,headers={})=>{
+            const r=await fetch(url,{headers,redirect:'error',signal:AbortSignal.timeout(12000)});
+            check(r.ok);return r.json();
+          };
+          let phase='request';
+          try {
+            const env=process.env,iss='https://token.actions.githubusercontent.com',aud='urn:site:isolated-identity-check';
+            const url=new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
+            check(url.protocol==='https:');url.searchParams.set('audience',aud);
+            const {value}=await json(url,{Authorization:'Bearer '+env.ACTIONS_ID_TOKEN_REQUEST_TOKEN});
+            phase='signature';
+            const parts=value.split('.');check(parts.length===3);
+            const parse=x=>JSON.parse(Buffer.from(x,'base64url'));
+            const h=parse(parts[0]);check(h.alg==='RS256'&&!!h.kid);
+            const {keys}=await json(iss+'/.well-known/jwks');
+            const k=keys.find(k=>k.kid===h.kid&&k.kty==='RSA'&&k.use==='sig');check(k);
+            check(verify('RSA-SHA256',Buffer.from(parts.slice(0,2).join('.')),createPublicKey({key:k,format:'jwk'}),Buffer.from(parts[2],'base64url')));
+            console.log('Signed identity: PASS');
+            phase='claims';
+            const p=parse(parts[1]),now=Math.floor(Date.now()/1000);
+            check(p.iss===iss&&p.aud===aud&&p.exp>now&&p.nbf<=now&&p.iat<=now+10&&p.jti);
+            check(p.repository===env.GITHUB_REPOSITORY&&p.repository_id==='1479080325'&&p.repository_owner_id==='353968034'&&p.actor_id==='353968034');
+            check(p.ref===env.GITHUB_REF&&p.event_name==='push'&&p.repository_visibility==='public'&&p.runner_environment==='github-hosted');
+            check(p.workflow_ref===env.GITHUB_WORKFLOW_REF&&p.workflow_sha===env.GITHUB_SHA&&p.sha===env.GITHUB_SHA);
+            check(p.run_id===env.GITHUB_RUN_ID&&p.run_attempt==='1'&&!p.environment);
+            console.log('Isolated claims: PASS');
+          }catch{console.log('Identity check failed at '+phase);process.exitCode=1}
+          JS

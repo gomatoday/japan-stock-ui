@@ -1,0 +1,71 @@
+name: Verify isolated service binding
+on:
+  push:
+    branches: [stock-free-isolated]
+    paths: ['.ci/isolated-binding']
+permissions: {}
+concurrency:
+  group: isolated-site-validation
+  cancel-in-progress: false
+jobs:
+  identity:
+    if: >-
+      github.repository == 'gomatoday/japan-stock-ui' &&
+      github.event.repository.visibility == 'public' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/stock-free-isolated' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      id-token: write
+    steps:
+      - name: Verify identity without data access
+        env:
+          ENDPOINT: ${{ vars.ISOLATED_JOB_ORIGIN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          [[ -z "${RUNNER_DEBUG:-}" ]] || exit 1
+          node --input-type=module <<'JS'
+          const must=x=>{if(!x)throw Error()};
+          let phase='configuration';
+          try {
+            const e=process.env,origin=e.ENDPOINT;
+            must(/^https:\/\/isolated-job-check-69\.[a-z0-9-]+\.workers\.dev$/.test(origin));
+            const call=(url,options={})=>fetch(url,{...options,redirect:'error',signal:AbortSignal.timeout(20000)});
+            phase='health';
+            const ping=await call(origin+'/ready');
+            must(ping.ok&&(await ping.json()).binding===77);
+            phase='identity';
+            const url=new URL(e.ACTIONS_ID_TOKEN_REQUEST_URL);
+            must(url.protocol==='https:');
+            url.searchParams.set('audience',origin+'/binding');
+            const r=await call(url,{headers:{Authorization:'Bearer '+e.ACTIONS_ID_TOKEN_REQUEST_TOKEN}});
+            must(r.ok);
+            const {value}=await r.json();must(typeof value==='string'&&value.split('.').length===3);
+            const post=(path,token)=>call(origin+path,{method:'POST',headers:{Authorization:'Bearer '+token}});
+            phase='scope';
+            must((await post('/binding','invalid')).status===403);
+            must((await post('/identity',value)).status===403);
+            console.log('Scope isolation: PASS');
+            phase='grant';
+            const grant=await post('/binding',value);
+            must(grant.status===200);
+            const {ticket}=await grant.json();
+            must(typeof ticket==='string'&&/^[a-f0-9]{64}$/.test(ticket));
+            must((await post('/binding',value)).status===403);
+            must((await post('/identity',ticket)).status===403);
+            console.log('Single grant: PASS');
+            phase='service';
+            const result=await post('/probe',ticket);
+            must(result.status===204);
+            console.log('Protected service: PASS');
+            phase='replay';
+            must((await post('/probe',ticket)).status===403);
+            console.log('Single consumption: PASS');
+          }catch{console.log('Check failed at '+phase);process.exitCode=1}
+          JS

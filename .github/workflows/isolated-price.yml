@@ -1,0 +1,80 @@
+name: Verify isolated price relay
+on:
+  push:
+    branches: [stock-free-isolated]
+    paths: ['.ci/isolated-price']
+permissions: {}
+concurrency:
+  group: isolated-site-validation
+  cancel-in-progress: false
+jobs:
+  price:
+    if: >-
+      github.repository == 'gomatoday/japan-stock-ui' &&
+      github.event.repository.visibility == 'public' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/stock-free-isolated' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      id-token: write
+    steps:
+      - name: Fetch one fixed public symbol through the relay
+        env:
+          ENDPOINT: ${{ vars.ISOLATED_JOB_ORIGIN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          [[ -z "${RUNNER_DEBUG:-}" ]] || exit 1
+          node --input-type=module <<'JS'
+          const must=x=>{if(!x)throw Error()};
+          let phase='configuration';
+          try {
+            const e=process.env,origin=e.ENDPOINT;
+            must(/^https:\/\/isolated-job-check-69\.[a-z0-9-]+\.workers\.dev$/.test(origin));
+            const call=(url,options={})=>fetch(url,{...options,redirect:'error',signal:AbortSignal.timeout(20000)});
+            phase='health';
+            const ping=await call(origin+'/ready');
+            must(ping.ok&&(await ping.json()).collect===79);
+            phase='identity';
+            const url=new URL(e.ACTIONS_ID_TOKEN_REQUEST_URL);
+            url.searchParams.set('audience',origin+'/price');
+            const id=await call(url,{headers:{Authorization:'Bearer '+e.ACTIONS_ID_TOKEN_REQUEST_TOKEN}});
+            must(id.ok);
+            const {value}=await id.json();
+            const post=(path,token)=>call(origin+path,{method:'POST',headers:{Authorization:'Bearer '+token}});
+            phase='grant';
+            const grant=await post('/price',value);
+            must(grant.status===200);
+            const {ticket}=await grant.json();
+            must(/^[a-f0-9]{64}$/.test(ticket));
+            const wait=()=>new Promise(r=>setTimeout(r,1100));
+            phase='usage';
+            const usage=await post('/irbank/usage',ticket);
+            must(usage.status===200&&(await usage.json()).remaining===1);
+            console.log('Relay usage: PASS');
+            phase='price';
+            await wait();
+            // Most recent weekday in Japan before today; holidays fail closed.
+            const d=new Date(Date.now()+9*3600000);
+            do d.setUTCDate(d.getUTCDate()-1); while([0,6].includes(d.getUTCDay()));
+            const day=d.toISOString().slice(0,10);
+            const r=await post('/irbank/prices/7203/'+day,ticket);
+            must(r.status===200);
+            const data=await r.json();
+            const bar=data.prices.find(x=>x.date===day);
+            must(data.code==='7203'&&!data.next_cursor&&/JPX|東京証券取引所/.test(data.attribution.source_label));
+            must(bar&&['open','high','low','close','adj_close','volume'].every(k=>typeof bar[k]==='number'&&bar[k]>0));
+            console.log('Relay dated bar shape: PASS');
+            phase='limit';
+            await wait();
+            must((await post('/irbank/prices/6758/'+day,ticket)).status===403);
+            must((await post('/irbank/close',ticket)).status===204);
+            must((await post('/irbank/usage',ticket)).status===403);
+            console.log('Relay limit and revocation: PASS');
+          }catch{console.log('Check failed at '+phase);process.exitCode=1}
+          JS

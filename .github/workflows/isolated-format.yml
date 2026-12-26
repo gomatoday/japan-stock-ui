@@ -1,0 +1,59 @@
+name: Check isolated identity format
+on:
+  push:
+    branches: [stock-free-isolated]
+    paths: ['.github/workflows/isolated-format.yml']
+permissions: {}
+concurrency:
+  group: isolated-site-validation
+  cancel-in-progress: false
+jobs:
+  identity:
+    if: >-
+      github.repository == 'gomatoday/japan-stock-ui' &&
+      github.event.repository.visibility == 'public' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/stock-free-isolated' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      id-token: write
+    steps:
+      - name: Verify identity without data access
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          [[ -z "${RUNNER_DEBUG:-}" ]] || exit 1
+          node --input-type=module <<'JS'
+          const report=(k,t)=>console.log('Check '+k+' '+(t?'YES':'NO'));
+          try{
+            const e=process.env,issuer='https://token.actions.githubusercontent.com',aud='urn:site:isolated-format-check';
+            const u=new URL(e.ACTIONS_ID_TOKEN_REQUEST_URL);
+            if(u.protocol!=='https:')throw Error();
+            u.searchParams.set('audience',aud);
+            const read=async(url,headers={})=>{const r=await fetch(url,{headers,redirect:'error',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error();return r};
+            const {value}=await (await read(u,{Authorization:'Bearer '+e.ACTIONS_ID_TOKEN_REQUEST_TOKEN})).json();
+            const [h,b,s]=value.split('.'),decode=x=>Buffer.from(x,'base64url');
+            const head=JSON.parse(decode(h)),p=JSON.parse(decode(b)),now=Math.floor(Date.now()/1000);
+            const keys=(await (await read(issuer+'/.well-known/jwks')).json()).keys;
+            const matches=keys.filter(k=>k.kid===head.kid&&k.use==='sig'&&k.kty==='RSA'&&(!k.alg||k.alg==='RS256'));
+            report('key',matches.length===1&&head.alg==='RS256'&&!head.crit&&!head.jku&&!head.jwk&&!head.x5u);
+            const key=await crypto.subtle.importKey('jwk',matches[0],{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
+            const valid=key.algorithm.modulusLength>=2048&&await crypto.subtle.verify(key.algorithm,key,decode(s),new TextEncoder().encode(h+'.'+b));
+            report('signature',valid);if(!valid)throw Error();
+            report('identity',p.iss===issuer&&p.aud===aud&&p.repository===e.GITHUB_REPOSITORY&&p.repository_visibility==='public'&&p.repository_id==='1479080325'&&p.repository_owner_id==='353968034'&&p.actor_id==='353968034');
+            report('source',p.sha===e.GITHUB_SHA&&p.workflow_sha===p.sha&&p.workflow_ref===e.GITHUB_WORKFLOW_REF&&p.ref===e.GITHUB_REF&&p.ref_type==='branch'&&p.run_attempt==='1'&&p.event_name==='push'&&p.runner_environment==='github-hosted');
+            report('noenv',!p.environment);
+            report('nojobref',!p.job_workflow_ref);
+            report('samejobref',p.job_workflow_ref===p.workflow_ref);
+            report('samejobsha',p.job_workflow_sha===p.workflow_sha);
+            report('run',p.run_id===e.GITHUB_RUN_ID&&typeof p.jti==='string'&&p.jti.length>=8&&p.jti.length<=128);
+            report('clock',[p.iat,p.exp,p.nbf].every(Number.isSafeInteger)&&p.nbf<=now&&now<p.exp&&p.iat<=now+10&&now-p.iat<=90&&p.exp-p.iat<=600&&p.exp>p.iat);
+            const raw=await read('https://raw.githubusercontent.com/gomatoday/japan-stock-ui/'+e.GITHUB_SHA+'/.github/workflows/isolated-identity.yml');
+            report('file',Buffer.from(await crypto.subtle.digest('SHA-256',await raw.arrayBuffer())).toString('hex')==='91bd9e36218cb2c3740bc9218fb9ebbecb33a01736d218b65564fbf65b9fe0c8');
+          }catch{console.log('Format check incomplete');process.exitCode=1}
+          JS

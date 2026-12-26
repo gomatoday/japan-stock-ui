@@ -2,7 +2,7 @@ name: Verify isolated job identity
 on:
   push:
     branches: [stock-free-isolated]
-    paths: ['.github/workflows/isolated-identity.yml']
+    paths: ['.ci/isolated-identity']
 permissions: {}
 concurrency:
   group: isolated-site-validation
@@ -23,39 +23,39 @@ jobs:
       id-token: write
     steps:
       - name: Verify identity without data access
+        env:
+          ENDPOINT: ${{ vars.ISOLATED_JOB_ORIGIN }}
         shell: bash
         run: |
           set -euo pipefail
           set +x
           [[ -z "${RUNNER_DEBUG:-}" ]] || exit 1
           node --input-type=module <<'JS'
-          import {verify,createPublicKey} from 'node:crypto';
-          const check=x=>{if(!x)throw Error()};
-          const json=async(url,headers={})=>{
-            const r=await fetch(url,{headers,redirect:'error',signal:AbortSignal.timeout(12000)});
-            check(r.ok);return r.json();
-          };
-          let phase='request';
+          const must=x=>{if(!x)throw Error()};
+          let phase='configuration';
           try {
-            const env=process.env,iss='https://token.actions.githubusercontent.com',aud='urn:site:isolated-identity-check';
-            const url=new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
-            check(url.protocol==='https:');url.searchParams.set('audience',aud);
-            const {value}=await json(url,{Authorization:'Bearer '+env.ACTIONS_ID_TOKEN_REQUEST_TOKEN});
-            phase='signature';
-            const parts=value.split('.');check(parts.length===3);
-            const parse=x=>JSON.parse(Buffer.from(x,'base64url'));
-            const h=parse(parts[0]);check(h.alg==='RS256'&&!!h.kid);
-            const {keys}=await json(iss+'/.well-known/jwks');
-            const k=keys.find(k=>k.kid===h.kid&&k.kty==='RSA'&&k.use==='sig');check(k);
-            check(verify('RSA-SHA256',Buffer.from(parts.slice(0,2).join('.')),createPublicKey({key:k,format:'jwk'}),Buffer.from(parts[2],'base64url')));
-            console.log('Signed identity: PASS');
-            phase='claims';
-            const p=parse(parts[1]),now=Math.floor(Date.now()/1000);
-            check(p.iss===iss&&p.aud===aud&&p.exp>now&&p.nbf<=now&&p.iat<=now+10&&p.jti);
-            check(p.repository===env.GITHUB_REPOSITORY&&p.repository_id==='1479080325'&&p.repository_owner_id==='353968034'&&p.actor_id==='353968034');
-            check(p.ref===env.GITHUB_REF&&p.event_name==='push'&&p.repository_visibility==='public'&&p.runner_environment==='github-hosted');
-            check(p.workflow_ref===env.GITHUB_WORKFLOW_REF&&p.workflow_sha===env.GITHUB_SHA&&p.sha===env.GITHUB_SHA);
-            check(p.run_id===env.GITHUB_RUN_ID&&p.run_attempt==='1'&&!p.environment);
-            console.log('Isolated claims: PASS');
-          }catch{console.log('Identity check failed at '+phase);process.exitCode=1}
+            const e=process.env,origin=e.ENDPOINT;
+            must(/^https:\/\/isolated-job-check-69\.[a-z0-9-]+\.workers\.dev$/.test(origin));
+            const call=(url,options={})=>fetch(url,{...options,redirect:'error',signal:AbortSignal.timeout(20000)});
+            phase='health';
+            const ping=await call(origin+'/ready');
+            must(ping.ok&&(await ping.json()).version==='identity-69');
+            phase='identity';
+            const url=new URL(e.ACTIONS_ID_TOKEN_REQUEST_URL);
+            must(url.protocol==='https:');
+            url.searchParams.set('audience',origin+'/identity');
+            const r=await call(url,{headers:{Authorization:'Bearer '+e.ACTIONS_ID_TOKEN_REQUEST_TOKEN}});
+            must(r.ok);
+            const {value}=await r.json();must(typeof value==='string'&&value.split('.').length===3);
+            const post=async v=>(await call(origin+'/identity',{method:'POST',headers:{Authorization:'Bearer '+v}})).status;
+            phase='negative';
+            must(await post('invalid')===403);
+            console.log('Invalid proof denied: PASS');
+            phase='verify';
+            must(await post(value)===204);
+            console.log('External verification: PASS');
+            phase='duplicate';
+            must(await post(value)===403);
+            console.log('Replay denied: PASS');
+          }catch{console.log('Check failed at '+phase);process.exitCode=1}
           JS

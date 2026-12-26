@@ -18,123 +18,72 @@ jobs:
       github.triggering_actor == github.repository_owner &&
       github.run_attempt == '1'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 5
     environment: site-build-check
     steps:
-      - name: Prepare isolated dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/site-python"
-          "$RUNNER_TEMP/site-python/bin/python" -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: openpyxl==3.1.5 xlrd==2.0.2 pymupdf==1.26.5 et-xmlfile==2.0.0
-      - name: Inspect non-traded source shape
+      - name: Verify read-only source transfer
         shell: bash
         env:
-          BUILD_INPUT: ${{ secrets.SITE_BUILD_INPUT }}
-          BUILD_PATCH: ${{ secrets.SITE_BUILD_PATCH }}
-          IRBANK_KEY: ${{ secrets.IRBANK_API_KEY }}
-          TZ: Asia/Tokyo
+          SOURCE_SPEC: ${{ secrets.STOCK_SOURCE_SPEC }}
+          SOURCE_READ_TOKEN: ${{ secrets.STOCK_SOURCE_READ_TOKEN }}
         run: |
           set -euo pipefail
           set +x
           umask 077
-          [[ -n "${BUILD_INPUT:-}" && -n "${BUILD_PATCH:-}" && -n "${IRBANK_KEY:-}" && -z "${RUNNER_DEBUG:-}" ]] || exit 1
-          export -n BUILD_INPUT BUILD_PATCH IRBANK_KEY
-          dir=$(mktemp -d "$RUNNER_TEMP/site.XXXXXXXX")
+          [[ -z "${RUNNER_DEBUG:-}" && -n "${SOURCE_SPEC:-}" && -n "${SOURCE_READ_TOKEN:-}" ]] || exit 1
+          export -n SOURCE_SPEC SOURCE_READ_TOKEN
+          dir=$(mktemp -d "$RUNNER_TEMP/source.XXXXXXXX")
           trap 'rm -rf -- "$dir"' EXIT
-          cd "$dir"
           node24=$(find "$RUNNER_TOOL_CACHE/node" -path '*/24.*/x64/bin/node' -type f | sort -V | tail -1)
           [[ -x "$node24" ]] || exit 1
-          export BUILD_INPUT BUILD_PATCH
-          "$node24" - >/dev/null 2>&1 <<'JS'
-          const fs = require('node:fs')
-          const value = process.env.BUILD_INPUT
-          if (require('node:crypto').createHash('sha256').update(value).digest('hex') !== '825956746b468b4dec37bd3c70ee1d6fa1a560e985ddd433dea3a7d65acaeab4') process.exit(1)
-          const files = JSON.parse(require('node:zlib').brotliDecompressSync(Buffer.from(value,'base64'),{maxOutputLength:512000}))
-          for (const dir of ['src','scripts']) fs.mkdirSync(dir)
-          for (const [file,data] of Object.entries(files)) {
-            if (!/^(?:(?:src|scripts)\/[a-z0-9-]+\.(?:mjs|py|json)|(?:verify|fixture)\.mjs)$/.test(file)) process.exit(1)
-            fs.writeFileSync(file, data, {flag:'wx',mode:0o600})
+          cat > "$dir/check-source.mjs" <<'JS'
+          import {spawnSync} from 'node:child_process';
+          import {writeFileSync,mkdirSync} from 'node:fs';
+          import {join} from 'node:path';
+          const sha=x=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x);
+          export function parseSpec(raw,owner){
+           const s=JSON.parse(raw);
+           if(!s||typeof s.repository!=='string'||!/^[-a-zA-Z0-9_]+\/[-a-zA-Z0-9_.]+$/.test(s.repository)||s.repository.split('/')[0]!==owner||!sha(s.commit)||!sha(s.tree)||!Array.isArray(s.checks)||s.checks.length!==6)throw Error('SPEC_INVALID');
+           const paths=new Set();
+           for(const c of s.checks){
+            if(!c||typeof c.path!=='string'||!/^\.github\/workflows\/[a-z0-9-]+\.yml$/.test(c.path)||!sha(c.blob)||paths.has(c.path))throw Error('SPEC_INVALID');
+            paths.add(c.path);
+           }
+           return s;
           }
-          const patch=process.env.BUILD_PATCH
-          if(require('node:crypto').createHash('sha256').update(patch).digest('hex')!=='dcd06fe2016f3cfa3c406a084bb9923d174cd800c40e94d812f46b4c4118206c')process.exit(1)
-          const overlay=JSON.parse(require('node:zlib').brotliDecompressSync(Buffer.from(patch,'base64'),{maxOutputLength:128000}))
-          const allowed=['scripts/jpx-normalized-qualification.py','src/daily-pipeline.mjs','src/irbank-fallback.mjs','src/jpx-official-input.mjs']
-          if(Object.keys(overlay).length!==allowed.length||!allowed.every(f=>typeof overlay[f]==='string'))process.exit(1)
-          for(const f of allowed)fs.writeFileSync(f,overlay[f],{mode:0o600})
+          export function gitExec(cwd,args,env){
+           const r=spawnSync('git',args,{cwd,env,encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:120000,maxBuffer:1024*1024});
+           if(r.status!==0||r.error)throw Error('GIT_FAILED');
+           return r.stdout.trim();
+          }
+          export function verifyTree(cwd,s,env,run=gitExec){
+           if(run(cwd,['rev-parse','FETCH_HEAD^{commit}'],env)!==s.commit||run(cwd,['rev-parse',s.commit+'^{tree}'],env)!==s.tree)throw Error('TREE_MISMATCH');
+           for(const c of s.checks)if(run(cwd,['rev-parse',s.commit+':'+c.path],env)!==c.blob||run(cwd,['cat-file','-t',c.blob],env)!=='blob')throw Error('BLOB_MISMATCH');
+           run(cwd,['fsck','--connectivity-only','--no-dangling'],env);
+           return true;
+          }
+          async function main(){
+           const raw=process.env.SOURCE_SPEC,token=process.env.SOURCE_READ_TOKEN,owner=process.env.GITHUB_REPOSITORY_OWNER,dir=process.env.SOURCE_TEMP;
+           if(!raw||!token||!owner||!dir)throw Error('CONFIG_MISSING');
+           const s=parseSpec(raw,owner);delete process.env.SOURCE_SPEC;delete process.env.SOURCE_READ_TOKEN;
+           const meta=await fetch('https://api.github.com/repos/'+s.repository,{headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},redirect:'error',signal:AbortSignal.timeout(15000)});
+           if(!meta.ok)throw Error('METADATA_FAILED');
+           const m=await meta.json();
+           if(m.private!==true||m.full_name!==s.repository||m.owner?.login!==owner)throw Error('REPOSITORY_INVALID');
+           console.log('Private source boundary: PASS');
+           const home=join(dir,'home'),bare=join(dir,'repo'),ask=join(dir,'askpass');
+           mkdirSync(home,{mode:0o700});mkdirSync(bare,{mode:0o700});
+           writeFileSync(ask,'#!/bin/sh\ncase "$1" in *Username*) printf "%s\\n" x-access-token;; *Password*) printf "%s\\n" "$SOURCE_READ_TOKEN";; *) exit 1;; esac\n',{mode:0o700,flag:'wx'});
+           const env={PATH:'/usr/bin:/bin',HOME:home,LANG:'C',LC_ALL:'C',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null',GIT_TERMINAL_PROMPT:'0',GIT_CONFIG_COUNT:'0'};
+           gitExec(bare,['init','--bare','--quiet'],env);
+           gitExec(bare,['-c','credential.helper=','-c','http.followRedirects=false','-c','protocol.file.allow=never','fetch','--quiet','--no-tags','--depth=1','https://github.com/'+s.repository+'.git',s.commit],{...env,GIT_ASKPASS:ask,SOURCE_READ_TOKEN:token});
+           if(!verifyTree(bare,s,env))throw Error('SOURCE_INVALID');
+           console.log('Pinned commit and tree: PASS');
+           console.log('Six original workflow blobs: PASS');
+           console.log('Read-only source transfer: PASS');
+          }
+          if(process.argv[1]?.endsWith('/check-source.mjs')&&process.env.RUN_SOURCE_CHECK==='1')main().catch(()=>{console.log('Read-only source transfer: FAIL');process.exitCode=1});
           JS
-          unset BUILD_INPUT BUILD_PATCH
-          env -i TZ=Asia/Tokyo PATH="$RUNNER_TEMP/site-python/bin:/usr/bin:/bin" IRBANK_API_KEY="$IRBANK_KEY" "$node24" --input-type=module - >/dev/null 2>&1 <<'JS'
-          import {createClient,fetchUniverse,fetchYahoo} from './src/live-providers.mjs'
-          import {createIRBANKFallback} from './src/irbank-fallback.mjs'
-          import {normalizeYahooClosingQuote} from './src/dated-market-input.mjs'
-          import {writeFileSync} from 'node:fs'
-          const fmt=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'});
-          const day=t=>Number.isSafeInteger(t)&&t>0?fmt.format(new Date(t*1000)):null;
-          const positive=x=>typeof x==='number'&&Number.isFinite(x)&&x>0;
-          const same=(a,b)=>positive(a)&&positive(b)&&Math.abs(a-b)<=Math.max(.01,Math.abs(b)*1e-5);
-          const keys=['open','high','low','close'];
-          function inspectNoTradeShape(raw,date,irbankBar,observedAt=new Date()){
-           const flags=new Set();
-           const z=raw?.payload?.chart?.result?.[0],ts=z?.timestamp,q=z?.indicators?.quote?.[0],adj=z?.indicators?.adjclose?.[0]?.adjclose,m=z?.meta;
-           if(irbankBar?.date!==date||![...keys,'adj_close'].every(k=>irbankBar[k]===null)||!(irbankBar.volume===null||irbankBar.volume===0))return ['SOURCE_ROW_INVALID'];
-           flags.add(irbankBar.volume===0?'SOURCE_VOLUME_ZERO':'SOURCE_VOLUME_NULL');
-           if(!Array.isArray(ts)||!ts.length||!q||![...keys,'volume'].every(k=>Array.isArray(q[k])&&q[k].length===ts.length)||!Array.isArray(adj)||adj.length!==ts.length||ts.some((t,i)=>!day(t)||(i&&day(t)<=day(ts[i-1]))))return [...flags,'HISTORY_SHAPE_INVALID'];
-           const i=ts.length-1,d=day(ts[i]),j=ts.findIndex(t=>day(t)===date);
-           flags.add(d<date?'LAST_BAR_EARLIER':d===date?'LAST_BAR_TARGET':'LAST_BAR_LATER');
-           const metaDay=day(m?.regularMarketTime);
-           flags.add(!metaDay?'LAST_TRADE_UNKNOWN':metaDay<date?'LAST_TRADE_EARLIER':metaDay===date?'LAST_TRADE_TARGET':'LAST_TRADE_LATER');
-           if(j<0)return [...flags,'TARGET_BAR_ABSENT'];
-           const vol=q.volume[j],vals=keys.map(k=>q[k][j]);
-           flags.add(vol===0?'TARGET_VOLUME_ZERO':vol===null?'TARGET_VOLUME_NULL':positive(vol)?'TARGET_VOLUME_POSITIVE':'TARGET_VOLUME_INVALID');
-           flags.add(vals.every(v=>v===null)?'TARGET_OHLC_NULL':vals.every(positive)?'TARGET_OHLC_POSITIVE':'TARGET_OHLC_MIXED');
-           flags.add(adj[j]===null?'TARGET_ADJ_NULL':positive(adj[j])?'TARGET_ADJ_POSITIVE':'TARGET_ADJ_INVALID');
-           const p=Array.from({length:j},(_,k)=>j-1-k).find(k=>keys.every(x=>positive(q[x][k]))&&positive(q.volume[k])&&positive(adj[k]));
-           const exchangeOk=m?.exchangeTimezoneName==='Asia/Tokyo'&&['JPX','TYO','TSE'].includes(m?.exchangeName);
-           const stamp=m?.regularMarketTime,reg=m?.currentTradingPeriod?.regular,close=Date.parse(date+'T15:30:00+09:00')/1000;
-           const periodOk=Number.isSafeInteger(reg?.start)&&Number.isSafeInteger(reg?.end)&&reg.end>reg.start&&((day(reg.start)===date&&reg.end===close)||(reg.start>close&&day(reg.start)>date));
-           const lastTradeMatches=p!==undefined&&metaDay===day(ts[p])&&same(m?.regularMarketPrice,q.close[p]);
-           const carryOk=p!==undefined&&vals.every(v=>v===null||same(v,q.close[p]))&&(adj[j]===null||same(adj[j],adj[p]));
-           const confirmed=raw?.status===200&&j===i&&vol===0&&carryOk&&exchangeOk&&periodOk&&lastTradeMatches&&Number.isSafeInteger(stamp)&&observedAt.getTime()/1000>=close+600;
-           if(confirmed)flags.add('EXPLICIT_ZERO_CANDIDATE');
-           return [...flags];
-          }
-          const key=process.env.IRBANK_API_KEY
-          delete process.env.IRBANK_API_KEY
-          const date='2026-12-25',client=createClient({maxRequests:930})
-          const rows=await fetchUniverse(client,{date,filterDelisted:true})
-          const head=rows.slice(0,900),ordered=[...head.slice(600),...head.slice(0,600)]
-          const save=flags=>writeFileSync('shape-flags.txt',[...new Set(flags)].sort().join('\n')+'\n',{flag:'wx',mode:0o600})
-          let bar
-          const fallback=createIRBANKFallback({key,maxRequests:30,fetchImpl:async(url,opts)=>{
-            const r=await fetch(url,opts)
-            if(r.ok&&new URL(url).pathname.endsWith('/prices')){
-              const d=await r.clone().json()
-              bar=d.prices?.find(x=>x.date===date)
-            }
-            return r
-          }})
-          let flags=['REPRODUCTION_NOT_OBSERVED']
-          for(const [code] of ordered){
-            let raw
-            try{raw=await fetchYahoo(client,code,'2y')}
-            catch(e){if(client.isYahooBlocked()){flags=['PROVIDER_LIMITED'];break}continue}
-            try{
-              const p=normalizeYahooClosingQuote(raw,date)
-              if(!(Number.isFinite(p.payload.chart.result[0].indicators?.adjclose?.[0]?.adjclose?.at(-1))&&p.payload.chart.result[0].indicators.adjclose[0].adjclose.at(-1)>0))throw Error('YAHOO_ADJUSTED_CLOSE_MISSING')
-              continue
-            }catch{}
-            bar=undefined
-            try{await fallback.repair(code,date,raw)}
-            catch(e){
-              if(e.message==='IRBANK_NO_TRADE_UNVERIFIED'){flags=['REPRODUCED',...inspectNoTradeShape(raw,date,bar)];break}
-              if(['IRBANK_DAILY_BUDGET','IRBANK_USAGE_INVALID','IRBANK_HTTP_401','IRBANK_HTTP_403','IRBANK_HTTP_429'].includes(e.message)){flags=['SOURCE_LIMITED'];break}
-            }
-          }
-          save(flags)
-          JS
-          unset IRBANK_KEY
-          for code in REPRODUCED REPRODUCTION_NOT_OBSERVED PROVIDER_LIMITED SOURCE_LIMITED SOURCE_ROW_INVALID SOURCE_VOLUME_ZERO SOURCE_VOLUME_NULL HISTORY_SHAPE_INVALID LAST_BAR_EARLIER LAST_BAR_TARGET LAST_BAR_LATER LAST_TRADE_UNKNOWN LAST_TRADE_EARLIER LAST_TRADE_TARGET LAST_TRADE_LATER TARGET_BAR_ABSENT TARGET_VOLUME_ZERO TARGET_VOLUME_NULL TARGET_VOLUME_POSITIVE TARGET_VOLUME_INVALID TARGET_OHLC_NULL TARGET_OHLC_POSITIVE TARGET_OHLC_MIXED TARGET_ADJ_NULL TARGET_ADJ_POSITIVE TARGET_ADJ_INVALID EXPLICIT_ZERO_CANDIDATE; do
-            if grep -Fxq "$code" shape-flags.txt; then echo "Source shape: $code"; fi
-          done
-          echo 'Bounded shape probe completed'
+          export SOURCE_SPEC SOURCE_READ_TOKEN
+          SOURCE_TEMP="$dir" RUN_SOURCE_CHECK=1 "$node24" "$dir/check-source.mjs"
+          unset SOURCE_SPEC SOURCE_READ_TOKEN

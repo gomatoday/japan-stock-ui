@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 5
     environment: site-build-check
     steps:
-      - name: Verify read-only source transfer
+      - name: Verify original offline behavior
         shell: bash
         env:
           SOURCE_SPEC: ${{ secrets.STOCK_SOURCE_SPEC }}
@@ -87,3 +87,81 @@ jobs:
           export SOURCE_SPEC SOURCE_READ_TOKEN
           SOURCE_TEMP="$dir" RUN_SOURCE_CHECK=1 "$node24" "$dir/check-source.mjs"
           unset SOURCE_SPEC SOURCE_READ_TOKEN
+          cd "$dir"
+          cat > offline.py <<'PYTEST'
+          ALLOWED={
+           '12839795522f5c611b7fe7498b5f051421f420008d135a36c73ed07e26d375b2',
+           '1e40adb620d48bf40bbd3a6061b43ee85886f676e2b998d6e311887fee0b6dea',
+           '24ece30bbf153041824abbf39cf691a367f75727f51edf6c48576504e8e8a57b',
+           '2e77753b20a14cab45a67f15f9407e6cbb206b68a99fccf95e70852ba67804c4',
+           '2f87ab13057d64dce4b75a3c47d239ef11e5e7dfae633c6c8febd3cde7112fc4',
+           '309f6aab76b46d6362ca43097ebe02d353ad08e0a93e882ac783fe7ca5fc686f',
+           '32007926752256bbf91015aca820231ebca156547aeec0189bad4ab50308fb57',
+           '3550e3394cd73977ccfc0ec61b19074d268a5efc691c16ee447d8087f0bb42b4',
+           '37f890de46acf3a766fe8b3bb61a950b58b368e3eecf5accf8027cfe365c43d6',
+           '3d16c24a9a4aa1b314a50dcced78c80be8b2942ae44c6bd87c72597ed65237b6',
+           '3f23254096761bc8c7f83aadd7cb20512c64f87cfb6bb10b29eb21fff2b953f8',
+           '4b879f48fa77f9aee7173393f96f5654bb9029bd482b47a22d16030821d730d3',
+           '4b882a8437d4c754fa50314304d82e800de47c33858d9d9cbc8ea0f205e9c252',
+           '5c545e463026f94afaa642593ffe39f56f4cb33878c554780be7a0fd06adbda6',
+           '62b678ed265ed42ecf824db35ed00d3c483b9d496767a7f5dd654d79a178dd5c',
+           '62be300817a9da9730f83ac2101e7110dda1eedd5e783c0ad809fe80e10b839a',
+           '637ecb02c1f0ec3002c068d642fb2c9387ce4bf650400b4c917e30eac252ac23',
+           '8dc7af4e487606f17ecdc8720711a31d8d1903b987eb3e1d8f161af5ec27cd13',
+           '9415d87bc0d4b9d0e915251869085f96abfd93a3d22061b8d3a1115a3cf31e4c',
+           '9a3dc505ee356dbdb02a4e2182958a05bcfc1616fc6e3f23db0789c68f111790',
+           'b06809fda1a01cca349831db1029deaffd2594ac0e9b21ba3ce3ce6b63231553',
+           'b86e088888236d99c7d46f9a6c91164400b59e718f73a5436614410185669ad5',
+           'c3babe240b1a58034230c82c034b1ad5fc33cac5cb9922937cebd0d13bfa2f15',
+           'c91934ccce5193b892a63f9fc53f551dd9d7e8306188651c79c2392b961e78f6',
+           'c9b3d90bf6e3db754bd784951152f1511712d0fbf8b4b61dea5ebc731017d597',
+           'ce12c6d10ee8fdf94a6c8082599ba476b76ee2cdd78a5fcecbfc58f24f507c35',
+           'cfbe04821c1e214ec2cc3f7f833804d7582f79fd3e4f859ab76e5457efee4f56',
+           'd494cdb4792523286e5262785f3434d7bd4726af3ca2d2e8dc3e5bb2003f24c2',
+           'ec2aa23684080197428b376a6b8318880a9e97538ed8faa27c70d1bf2f0ee962',
+           'fa502d91a7461164747925c73a8ec14070008d0e49ed580e34a972eb70659716',
+           'fe6c5a48de8b447ae4fb80b3faae89f7ff200b789ab10a089852092b01f9767b',
+          }
+          import os,sys,hashlib,subprocess,pathlib,tempfile,ctypes as c,errno,socket
+          from pathlib import Path
+          lib=c.CDLL('libseccomp.so.2')
+          lib.seccomp_init.restype=c.c_void_p
+          ctx=c.c_void_p(lib.seccomp_init(0x7fff0000))
+          if not ctx.value:raise RuntimeError()
+          for name in [b'socket',b'connect',b'io_uring_setup']:
+           n=lib.seccomp_syscall_resolve_name(name)
+           if n<0 or lib.seccomp_rule_add(ctx,0x50000|errno.EPERM,n,0)!=0:raise RuntimeError()
+          if lib.seccomp_load(ctx)!=0:raise RuntimeError()
+          try:socket.socket()
+          except PermissionError:pass
+          else:raise RuntimeError()
+          print('Offline boundary: PASS',flush=True)
+          root=Path.cwd()
+          def git(*args):
+           return subprocess.check_output(['/usr/bin/git','--git-dir='+str(root/'repo'),*args],stderr=subprocess.DEVNULL)
+          files={}
+          for line in git('ls-tree','-r','-z','FETCH_HEAD').split(b'\0'):
+           if not line:continue
+           meta,path=line.split(b'\t',1)
+           mode,kind,oid=meta.split()
+           if hashlib.sha256(path+b'\0'+oid).hexdigest() in ALLOWED:
+            if mode!=b'100644' or kind!=b'blob':raise RuntimeError()
+            files[path.decode()]=oid.decode()
+          if len(files)!=31:raise RuntimeError()
+          with tempfile.TemporaryDirectory(dir=root) as tmp:
+           work=Path(tmp)
+           for path,oid in files.items():
+            p=work/path
+            if not p.resolve().is_relative_to(work):raise RuntimeError()
+            p.parent.mkdir(exist_ok=True,parents=True)
+            p.write_bytes(git('cat-file','blob',oid))
+           tests=sorted(work.glob('tests/*.test.mjs'))
+           if len(tests)!=6:raise RuntimeError()
+           print('Pinned test inputs: PASS',flush=True)
+           for test in tests:
+            with tempfile.TemporaryDirectory(dir=root) as scratch:
+             result=subprocess.run([sys.argv[1],'--permission','--allow-fs-read='+str(work),'--allow-fs-read='+scratch,'--allow-fs-write='+scratch,str(test)],env={'PATH':'/usr/bin:/bin','TZ':'Asia/Tokyo','HOME':scratch,'TMPDIR':scratch},cwd=work,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30)
+             if result.returncode:raise RuntimeError()
+           print('Six original offline suites: PASS',flush=True)
+          PYTEST
+          env -i PATH=/usr/bin:/bin HOME="$dir/home" /usr/bin/python3 -I offline.py "$node24" 2>/dev/null

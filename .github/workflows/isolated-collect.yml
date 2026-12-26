@@ -84,7 +84,7 @@ jobs:
            console.log('Pinned commit and tree: PASS');
            console.log('Six original workflow blobs: PASS');
            const {createHash}=await import('node:crypto');
-           for(const [name,blob,hash] of [['transport.mjs','c0bd93e26e34b1538f42f2609b5d5f819bad4a0e','a856d6f315c1f47fca0c931dc0d5b9fe9f368438a6c0b97b688769d3c57cbf39'],['integrate.mjs','a8d4b92d8731a91db480a3ce04acf56a6ad24ff7','bcc767612bdecc78b32a13f3d344ac209ec100f50008052b0ced089c3da3a798'],['daily.mjs','e092a803723aea1c06f4fa91f15d6754daf7f15b','372e573554e908b2ad2356a7cf3ff5c884f7df4ecbbf039b444f216a6f56113a']]){
+           for(const [name,blob,hash] of [['transport.mjs','c0bd93e26e34b1538f42f2609b5d5f819bad4a0e','a856d6f315c1f47fca0c931dc0d5b9fe9f368438a6c0b97b688769d3c57cbf39'],['integrate.mjs','a8d4b92d8731a91db480a3ce04acf56a6ad24ff7','bcc767612bdecc78b32a13f3d344ac209ec100f50008052b0ced089c3da3a798'],['daily.mjs','d0a9691908645b3328f6c38f1617308346bf1ac5','8c0d33088f42fe50a6889002affa6801b8444bdf9c6344ff4274a6b57e0e7a05']]){
             const response=await fetch('https://api.github.com/repos/'+s.repository+'/git/blobs/'+blob,{headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github.raw+json'},redirect:'error',signal:AbortSignal.timeout(15000)});
             if(!response.ok)throw Error();
             const bytes=Buffer.from(await response.arrayBuffer());

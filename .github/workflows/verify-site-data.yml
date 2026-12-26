@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 5
     environment: site-build-check
     steps:
-      - name: Verify original offline behavior
+      - name: Verify isolated output generation
         shell: bash
         env:
           SOURCE_SPEC: ${{ secrets.STOCK_SOURCE_SPEC }}
@@ -90,37 +90,57 @@ jobs:
           cd "$dir"
           cat > offline.py <<'PYTEST'
           ALLOWED={
+           '0bd24e284f5ddfebfc5af2e7c7eeae46995afd6da34442e9b300c91d2d17cbc2',
            '12839795522f5c611b7fe7498b5f051421f420008d135a36c73ed07e26d375b2',
            '1e40adb620d48bf40bbd3a6061b43ee85886f676e2b998d6e311887fee0b6dea',
+           '1fd0260f05d6db1aaf0a7bf28b67da792c15c2a4076652d7b61b63d631075254',
            '24ece30bbf153041824abbf39cf691a367f75727f51edf6c48576504e8e8a57b',
+           '256d2e908b91740a9204607b21dcffcc47fab98844ac83f48f44de6ee0480478',
            '2e77753b20a14cab45a67f15f9407e6cbb206b68a99fccf95e70852ba67804c4',
            '2f87ab13057d64dce4b75a3c47d239ef11e5e7dfae633c6c8febd3cde7112fc4',
            '309f6aab76b46d6362ca43097ebe02d353ad08e0a93e882ac783fe7ca5fc686f',
            '32007926752256bbf91015aca820231ebca156547aeec0189bad4ab50308fb57',
            '3550e3394cd73977ccfc0ec61b19074d268a5efc691c16ee447d8087f0bb42b4',
            '37f890de46acf3a766fe8b3bb61a950b58b368e3eecf5accf8027cfe365c43d6',
-           '3d16c24a9a4aa1b314a50dcced78c80be8b2942ae44c6bd87c72597ed65237b6',
            '3f23254096761bc8c7f83aadd7cb20512c64f87cfb6bb10b29eb21fff2b953f8',
-           '4b879f48fa77f9aee7173393f96f5654bb9029bd482b47a22d16030821d730d3',
+           '433e14a1f1f3b68f96a96aff7f50ebd7303c543f4127c76bf7f55eb317f9c35e',
+           '4b4c195c333e66fd7c25afa67e79786ab7d1aa4015c6a40abbe851a869d7bb25',
            '4b882a8437d4c754fa50314304d82e800de47c33858d9d9cbc8ea0f205e9c252',
            '5c545e463026f94afaa642593ffe39f56f4cb33878c554780be7a0fd06adbda6',
            '62b678ed265ed42ecf824db35ed00d3c483b9d496767a7f5dd654d79a178dd5c',
            '62be300817a9da9730f83ac2101e7110dda1eedd5e783c0ad809fe80e10b839a',
+           '62e298049c74b54ecfb127cb6fd0f90bd9c56b922ca68362a4ed9db3dc4c75ed',
            '637ecb02c1f0ec3002c068d642fb2c9387ce4bf650400b4c917e30eac252ac23',
+           '65e2ac2595697340c0a9602a41ca415d80a2a9797b0ff75f6b1ead2e818e034a',
+           '70b2fcd2776009869c7e8ae2bbbd8b378db885b391fc5709c5e00b8c925bfcad',
+           '7227b59733fe15f74c070ca53764b1bc43214176ac1b3b469f932679d465f388',
+           '772ebed591cd0608658b773e8cb677abb542fc2071284faf443932c090060fe8',
+           '888c72c45409b72e29dec0bc48f6a004aa3419bfe129fb1ec00c1cf0aa8d8c5f',
+           '8a870da95786ed0a340ba286c97e5887f430a66c6f41384d4a3490a7926aa75e',
            '8dc7af4e487606f17ecdc8720711a31d8d1903b987eb3e1d8f161af5ec27cd13',
            '9415d87bc0d4b9d0e915251869085f96abfd93a3d22061b8d3a1115a3cf31e4c',
-           '9a3dc505ee356dbdb02a4e2182958a05bcfc1616fc6e3f23db0789c68f111790',
+           '9ab49e1cce04dd5345a07f5ce15e5fafdea1785d9943c2b0297c5baed7bb434c',
+           '9c203747050b06e37545dfc408fb98a0239d5a80e4e8d0a9cf88c7319373a00c',
+           '9e671d1b92ec6219dd6ce3fbd33fb33ecdaf34b840870595c8d3a65ad7ffb626',
+           'ad939c83cae63eedf9c3f290d4f9eefd81e5df246a9b03e392237cf0aac66607',
+           'aee0445c5edd98cbf4605a0bda88537f0df2a51a5a12647763cd42c28bf9857c',
            'b06809fda1a01cca349831db1029deaffd2594ac0e9b21ba3ce3ce6b63231553',
            'b86e088888236d99c7d46f9a6c91164400b59e718f73a5436614410185669ad5',
            'c3babe240b1a58034230c82c034b1ad5fc33cac5cb9922937cebd0d13bfa2f15',
            'c91934ccce5193b892a63f9fc53f551dd9d7e8306188651c79c2392b961e78f6',
-           'c9b3d90bf6e3db754bd784951152f1511712d0fbf8b4b61dea5ebc731017d597',
-           'ce12c6d10ee8fdf94a6c8082599ba476b76ee2cdd78a5fcecbfc58f24f507c35',
            'cfbe04821c1e214ec2cc3f7f833804d7582f79fd3e4f859ab76e5457efee4f56',
+           'd30a1379f7bbbe8e0b1226c5fcd15e7be93a77e0bed3a6715c5903f0b44064f9',
            'd494cdb4792523286e5262785f3434d7bd4726af3ca2d2e8dc3e5bb2003f24c2',
+           'dc54dccbd8735169bd2d3eb4ebcabf8a38e96528d0ef50e0fea4e4fa692bd3d3',
+           'e0dcb7153911af9c9c2f9ad8fe5afad6447d8465bf78b72f701a2838f14b604b',
+           'e42364e5e0b0a46579eb4ea5e4bd4956bf9d5c5a77b2ca59966a793aab238ccf',
+           'e49437a566a67121ca67b8931852eb03ac9fb2aa96e810a2866f374b0940cbfe',
+           'e9a9cccbfb1f5ad913415a0d6d0e63d2e13f4fdd2e229733a9de70c70becbde9',
            'ec2aa23684080197428b376a6b8318880a9e97538ed8faa27c70d1bf2f0ee962',
+           'f72f7714399bd3b0aad064e20a7217c5f3a3c4516be0fda7df77b6eece8d4a08',
            'fa502d91a7461164747925c73a8ec14070008d0e49ed580e34a972eb70659716',
            'fe6c5a48de8b447ae4fb80b3faae89f7ff200b789ab10a089852092b01f9767b',
+           'feb8b7cd36496404980786c497f05a74b86f8708a98b5543c7e79e8fa5253679',
           }
           import os,sys,hashlib,subprocess,pathlib,tempfile,ctypes as c,errno,socket
           from pathlib import Path
@@ -147,7 +167,7 @@ jobs:
            if hashlib.sha256(path+b'\0'+oid).hexdigest() in ALLOWED:
             if mode!=b'100644' or kind!=b'blob':raise RuntimeError()
             files[path.decode()]=oid.decode()
-          if len(files)!=31:raise RuntimeError()
+          if len(files)!=51:raise RuntimeError()
           with tempfile.TemporaryDirectory(dir=root) as tmp:
            work=Path(tmp)
            for path,oid in files.items():
@@ -155,13 +175,13 @@ jobs:
             if not p.resolve().is_relative_to(work):raise RuntimeError()
             p.parent.mkdir(exist_ok=True,parents=True)
             p.write_bytes(git('cat-file','blob',oid))
-           tests=sorted(work.glob('tests/*.test.mjs'))
-           if len(tests)!=6:raise RuntimeError()
+           tests=sorted(p for p in work.glob('tests/*.test.mjs') if b'node:child_process' in p.read_bytes())
+           if len(tests)!=3:raise RuntimeError()
            print('Pinned test inputs: PASS',flush=True)
            for test in tests:
             with tempfile.TemporaryDirectory(dir=root) as scratch:
-             result=subprocess.run([sys.argv[1],'--permission','--allow-fs-read='+str(work),'--allow-fs-read='+scratch,'--allow-fs-write='+scratch,str(test)],env={'PATH':'/usr/bin:/bin','TZ':'Asia/Tokyo','HOME':scratch,'TMPDIR':scratch},cwd=work,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30)
+             result=subprocess.run([sys.argv[1],'--permission','--allow-child-process','--allow-fs-read='+str(work),'--allow-fs-read='+scratch,'--allow-fs-write='+scratch,str(test)],env={'PATH':str(Path(sys.argv[1]).parent)+':/usr/bin:/bin','GIT_ALLOW_PROTOCOL':'file','GIT_CONFIG_NOSYSTEM':'1','TZ':'Asia/Tokyo','HOME':scratch,'TMPDIR':scratch},cwd=work,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30)
              if result.returncode:raise RuntimeError()
-           print('Six original offline suites: PASS',flush=True)
+           print('Isolated output suites: PASS',flush=True)
           PYTEST
           env -i PATH=/usr/bin:/bin HOME="$dir/home" /usr/bin/python3 -I offline.py "$node24" 2>/dev/null

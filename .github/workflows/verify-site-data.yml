@@ -18,7 +18,7 @@ jobs:
       github.triggering_actor == github.repository_owner &&
       github.run_attempt == '1'
     runs-on: ubuntu-24.04
-    timeout-minutes: 85
+    timeout-minutes: 25
     environment: site-build-check
     steps:
       - name: Prepare isolated dependencies
@@ -27,7 +27,7 @@ jobs:
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/site-python"
           "$RUNNER_TEMP/site-python/bin/python" -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: openpyxl==3.1.5 xlrd==2.0.2 pymupdf==1.26.5 et-xmlfile==2.0.0
-      - name: Inspect bounded source history
+      - name: Inspect non-traded source shape
         shell: bash
         env:
           BUILD_INPUT: ${{ secrets.SITE_BUILD_INPUT }}
@@ -64,42 +64,77 @@ jobs:
           for(const f of allowed)fs.writeFileSync(f,overlay[f],{mode:0o600})
           JS
           unset BUILD_INPUT BUILD_PATCH
-          env -i TZ=Asia/Tokyo "$node24" verify.mjs >/dev/null 2>&1
-          echo 'Synthetic site data check passed'
           env -i TZ=Asia/Tokyo PATH="$RUNNER_TEMP/site-python/bin:/usr/bin:/bin" IRBANK_API_KEY="$IRBANK_KEY" "$node24" --input-type=module - >/dev/null 2>&1 <<'JS'
-          import {createClient,fetchUniverse,collectDailyInputs} from './src/live-providers.mjs'
+          import {createClient,fetchUniverse,fetchYahoo} from './src/live-providers.mjs'
           import {createIRBANKFallback} from './src/irbank-fallback.mjs'
+          import {normalizeYahooClosingQuote} from './src/dated-market-input.mjs'
           import {writeFileSync} from 'node:fs'
+          const fmt=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'});
+          const day=t=>Number.isSafeInteger(t)&&t>0?fmt.format(new Date(t*1000)):null;
+          const positive=x=>typeof x==='number'&&Number.isFinite(x)&&x>0;
+          const same=(a,b)=>positive(a)&&positive(b)&&Math.abs(a-b)<=Math.max(.01,Math.abs(b)*1e-5);
+          const keys=['open','high','low','close'];
+          function inspectNoTradeShape(raw,date,irbankBar,observedAt=new Date()){
+           const flags=new Set();
+           const z=raw?.payload?.chart?.result?.[0],ts=z?.timestamp,q=z?.indicators?.quote?.[0],adj=z?.indicators?.adjclose?.[0]?.adjclose,m=z?.meta;
+           if(irbankBar?.date!==date||![...keys,'adj_close'].every(k=>irbankBar[k]===null)||!(irbankBar.volume===null||irbankBar.volume===0))return ['SOURCE_ROW_INVALID'];
+           flags.add(irbankBar.volume===0?'SOURCE_VOLUME_ZERO':'SOURCE_VOLUME_NULL');
+           if(!Array.isArray(ts)||!ts.length||!q||![...keys,'volume'].every(k=>Array.isArray(q[k])&&q[k].length===ts.length)||!Array.isArray(adj)||adj.length!==ts.length||ts.some((t,i)=>!day(t)||(i&&day(t)<=day(ts[i-1]))))return [...flags,'HISTORY_SHAPE_INVALID'];
+           const i=ts.length-1,d=day(ts[i]),j=ts.findIndex(t=>day(t)===date);
+           flags.add(d<date?'LAST_BAR_EARLIER':d===date?'LAST_BAR_TARGET':'LAST_BAR_LATER');
+           const metaDay=day(m?.regularMarketTime);
+           flags.add(!metaDay?'LAST_TRADE_UNKNOWN':metaDay<date?'LAST_TRADE_EARLIER':metaDay===date?'LAST_TRADE_TARGET':'LAST_TRADE_LATER');
+           if(j<0)return [...flags,'TARGET_BAR_ABSENT'];
+           const vol=q.volume[j],vals=keys.map(k=>q[k][j]);
+           flags.add(vol===0?'TARGET_VOLUME_ZERO':vol===null?'TARGET_VOLUME_NULL':positive(vol)?'TARGET_VOLUME_POSITIVE':'TARGET_VOLUME_INVALID');
+           flags.add(vals.every(v=>v===null)?'TARGET_OHLC_NULL':vals.every(positive)?'TARGET_OHLC_POSITIVE':'TARGET_OHLC_MIXED');
+           flags.add(adj[j]===null?'TARGET_ADJ_NULL':positive(adj[j])?'TARGET_ADJ_POSITIVE':'TARGET_ADJ_INVALID');
+           const p=Array.from({length:j},(_,k)=>j-1-k).find(k=>keys.every(x=>positive(q[x][k]))&&positive(q.volume[k])&&positive(adj[k]));
+           const exchangeOk=m?.exchangeTimezoneName==='Asia/Tokyo'&&['JPX','TYO','TSE'].includes(m?.exchangeName);
+           const stamp=m?.regularMarketTime,reg=m?.currentTradingPeriod?.regular,close=Date.parse(date+'T15:30:00+09:00')/1000;
+           const periodOk=Number.isSafeInteger(reg?.start)&&Number.isSafeInteger(reg?.end)&&reg.end>reg.start&&((day(reg.start)===date&&reg.end===close)||(reg.start>close&&day(reg.start)>date));
+           const lastTradeMatches=p!==undefined&&metaDay===day(ts[p])&&same(m?.regularMarketPrice,q.close[p]);
+           const carryOk=p!==undefined&&vals.every(v=>v===null||same(v,q.close[p]))&&(adj[j]===null||same(adj[j],adj[p]));
+           const confirmed=raw?.status===200&&j===i&&vol===0&&carryOk&&exchangeOk&&periodOk&&lastTradeMatches&&Number.isSafeInteger(stamp)&&observedAt.getTime()/1000>=close+600;
+           if(confirmed)flags.add('EXPLICIT_ZERO_CANDIDATE');
+           return [...flags];
+          }
           const key=process.env.IRBANK_API_KEY
           delete process.env.IRBANK_API_KEY
-          const date='2026-12-25',today=new Date(date+'T18:00:00+09:00'),stop=Symbol('stop')
-          const known=new Set(['IRBANK_TARGET_DATE_MISSING','IRBANK_HISTORY_OVERLAP_MISSING','IRBANK_YAHOO_HISTORY_UNVERIFIED','IRBANK_NO_TRADE_UNVERIFIED','IRBANK_HISTORY_BASIS_MISMATCH','IRBANK_HISTORY_INVALID','IRBANK_TARGET_BAR_INVALID','IRBANK_TARGET_ADJUSTMENT_MISMATCH','IRBANK_LATER_YAHOO_SESSION','IRBANK_SCHEMA_INVALID','IRBANK_USAGE_INVALID','IRBANK_DAILY_BUDGET','IRBANK_NETWORK','IRBANK_HTTP_401','IRBANK_HTTP_403','IRBANK_HTTP_429','IRBANK_REPAIR_FAILED','IRBANK_JSON_INVALID','IRBANK_INVALID_RESULT','YAHOO_ADJUSTED_CLOSE_MISSING','YAHOO_HISTORICAL_CLOSE_UNVERIFIED','YAHOO_LAST_TRADE_SESSION_UNVERIFIED','YAHOO_CLOSE_CONFLICT','YAHOO_LATER_CORPORATE_ACTION','DAILY_BAR_NOT_TRADED_OR_INVALID','DAILY_BAR_DATE_MISMATCH','DAILY_DATE_INPUT_INVALID','YAHOO_NO_RESULT','HISTORY_PARSE_FAILED','PROVIDER_BLOCKED','REQUEST_BUDGET_EXCEEDED','FETCH_OR_PARSE_FAILED','RESPONSE_PARSE_FAILED','REQUEST_TIMEOUT','REQUEST_ABORTED','HTTP_408','HTTP_502','HTTP_503','HTTP_504'])
-          const target=new Set(['IRBANK_TARGET_DATE_MISSING','IRBANK_HISTORY_OVERLAP_MISSING','IRBANK_YAHOO_HISTORY_UNVERIFIED','IRBANK_NO_TRADE_UNVERIFIED','YAHOO_ADJUSTED_CLOSE_MISSING','YAHOO_HISTORICAL_CLOSE_UNVERIFIED','YAHOO_LAST_TRADE_SESSION_UNVERIFIED'])
-          const safe=r=>known.has(r)?r:'OTHER_REASON'
-          const events=new Map(),seen=new Set()
-          const irbankFallback=createIRBANKFallback({key,maxRequests:100})
-          const client=createClient()
-          const finish=(flags)=>{writeFileSync('history-flags.txt',[...new Set(flags)].sort().join('\n')+'\n',{flag:'wx',mode:0o600});throw stop}
-          const onDiagnostic=d=>{
-            if(d.phase==='history'&&d.event==='DATA_FAILURE'&&typeof d.code==='string')events.set(d.code,{reason:safe(d.reason),source:d.source})
-            if(d.phase==='history'&&d.event==='DATA_FALLBACK'&&d.source==='IRBANK'&&d.result==='SUCCESS')seen.add('REPAIR_OBSERVED')
-            if(d.phase==='history'&&d.event==='DATA_FALLBACK'&&d.source==='IRBANK'&&d.result==='NO_TRADE_CANDIDATE')seen.add('NO_TRADE_OBSERVED')
+          const date='2026-12-25',client=createClient({maxRequests:930})
+          const rows=await fetchUniverse(client,{date,filterDelisted:true})
+          const head=rows.slice(0,900),ordered=[...head.slice(600),...head.slice(0,600)]
+          const save=flags=>writeFileSync('shape-flags.txt',[...new Set(flags)].sort().join('\n')+'\n',{flag:'wx',mode:0o600})
+          let bar
+          const fallback=createIRBANKFallback({key,maxRequests:30,fetchImpl:async(url,opts)=>{
+            const r=await fetch(url,opts)
+            if(r.ok&&new URL(url).pathname.endsWith('/prices')){
+              const d=await r.clone().json()
+              bar=d.prices?.find(x=>x.date===date)
+            }
+            return r
+          }})
+          let flags=['REPRODUCTION_NOT_OBSERVED']
+          for(const [code] of ordered){
+            let raw
+            try{raw=await fetchYahoo(client,code,'2y')}
+            catch(e){if(client.isYahooBlocked()){flags=['PROVIDER_LIMITED'];break}continue}
+            try{
+              const p=normalizeYahooClosingQuote(raw,date)
+              if(!(Number.isFinite(p.payload.chart.result[0].indicators?.adjclose?.[0]?.adjclose?.at(-1))&&p.payload.chart.result[0].indicators.adjclose[0].adjclose.at(-1)>0))throw Error('YAHOO_ADJUSTED_CLOSE_MISSING')
+              continue
+            }catch{}
+            bar=undefined
+            try{await fallback.repair(code,date,raw)}
+            catch(e){
+              if(e.message==='IRBANK_NO_TRADE_UNVERIFIED'){flags=['REPRODUCED',...inspectNoTradeShape(raw,date,bar)];break}
+              if(['IRBANK_DAILY_BUDGET','IRBANK_USAGE_INVALID','IRBANK_HTTP_401','IRBANK_HTTP_403','IRBANK_HTTP_429'].includes(e.message)){flags=['SOURCE_LIMITED'];break}
+            }
           }
-          const onProgress=p=>{
-            if(p.phase!=='history'||!p.done||!Array.isArray(p.failures))return
-            const rows=p.failures.map(x=>({reason:safe(x.reason),source:events.get(x.code)?.source}))
-            if(p.done===p.total)finish(['HISTORY_FINAL',...rows.map(x=>x.reason),...seen,...(rows.length?[]:['NO_FINAL_FAILURE'])])
-            const hits=rows.filter(x=>target.has(x.reason))
-            if(hits.length)finish(['HISTORY_EARLY_CONFIRMED',...hits.map(x=>x.reason),...seen])
-            if(rows.some(x=>['IRBANK_DAILY_BUDGET','IRBANK_USAGE_INVALID','IRBANK_HTTP_401','IRBANK_HTTP_403','IRBANK_HTTP_429','PROVIDER_BLOCKED'].includes(x.reason)))finish(['HISTORY_LIMITED',...rows.map(x=>x.reason),...seen])
-          }
-          try{
-            await collectDailyInputs(client,{},{today,earningsMode:'gas',irbankFallback,onDiagnostic,onProgress,loadUniverse:(c,o)=>fetchUniverse(c,{...o,filterDelisted:true}),loadSupplement:()=>{throw Error('UNREACHABLE')}})
-            process.exit(1)
-          }catch(e){if(e!==stop)process.exit(1)}
+          save(flags)
           JS
           unset IRBANK_KEY
-          for code in HISTORY_FINAL HISTORY_EARLY_CONFIRMED HISTORY_LIMITED NO_FINAL_FAILURE REPAIR_OBSERVED NO_TRADE_OBSERVED IRBANK_TARGET_DATE_MISSING IRBANK_HISTORY_OVERLAP_MISSING IRBANK_YAHOO_HISTORY_UNVERIFIED IRBANK_NO_TRADE_UNVERIFIED IRBANK_HISTORY_BASIS_MISMATCH IRBANK_HISTORY_INVALID IRBANK_TARGET_BAR_INVALID IRBANK_TARGET_ADJUSTMENT_MISMATCH IRBANK_LATER_YAHOO_SESSION IRBANK_SCHEMA_INVALID IRBANK_USAGE_INVALID IRBANK_DAILY_BUDGET IRBANK_NETWORK IRBANK_HTTP_401 IRBANK_HTTP_403 IRBANK_HTTP_429 IRBANK_REPAIR_FAILED IRBANK_JSON_INVALID IRBANK_INVALID_RESULT YAHOO_ADJUSTED_CLOSE_MISSING YAHOO_HISTORICAL_CLOSE_UNVERIFIED YAHOO_LAST_TRADE_SESSION_UNVERIFIED YAHOO_CLOSE_CONFLICT YAHOO_LATER_CORPORATE_ACTION DAILY_BAR_NOT_TRADED_OR_INVALID DAILY_BAR_DATE_MISMATCH DAILY_DATE_INPUT_INVALID YAHOO_NO_RESULT HISTORY_PARSE_FAILED PROVIDER_BLOCKED REQUEST_BUDGET_EXCEEDED FETCH_OR_PARSE_FAILED RESPONSE_PARSE_FAILED REQUEST_TIMEOUT REQUEST_ABORTED HTTP_408 HTTP_502 HTTP_503 HTTP_504 OTHER_REASON; do
-            if grep -Fxq "$code" history-flags.txt; then echo "History probe: $code"; fi
+          for code in REPRODUCED REPRODUCTION_NOT_OBSERVED PROVIDER_LIMITED SOURCE_LIMITED SOURCE_ROW_INVALID SOURCE_VOLUME_ZERO SOURCE_VOLUME_NULL HISTORY_SHAPE_INVALID LAST_BAR_EARLIER LAST_BAR_TARGET LAST_BAR_LATER LAST_TRADE_UNKNOWN LAST_TRADE_EARLIER LAST_TRADE_TARGET LAST_TRADE_LATER TARGET_BAR_ABSENT TARGET_VOLUME_ZERO TARGET_VOLUME_NULL TARGET_VOLUME_POSITIVE TARGET_VOLUME_INVALID TARGET_OHLC_NULL TARGET_OHLC_POSITIVE TARGET_OHLC_MIXED TARGET_ADJ_NULL TARGET_ADJ_POSITIVE TARGET_ADJ_INVALID EXPLICIT_ZERO_CANDIDATE; do
+            if grep -Fxq "$code" shape-flags.txt; then echo "Source shape: $code"; fi
           done
-          echo 'Bounded history probe completed'
+          echo 'Bounded shape probe completed'

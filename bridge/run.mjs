@@ -20,10 +20,26 @@ export function readInputs(eventName,event){
  if(payload.length>60000)throw Error('PAYLOAD_TOO_LARGE');
  return {OPERATION:operation,AUTOMATIC_DAILY:eventName==='schedule'||yes(i.automatic_daily)?'1':'0',OWNER_FORM:yes(i.use_owner_form)?'1':'0',REQUEST_ID:requestId,EXPECTED_REVISION:revision,SBI_PAYLOAD:payload};
 }
-function main(){
+// IRBANK fallback for daily runs goes through the isolated relay: the key never reaches
+// this job, only a single-run ticket. Without a ticket the run continues without the fallback.
+export async function scopedTicket(env,fetchImpl=fetch){
+ const origin=env.STOCK_SCOPED_ORIGIN,url=env.ACTIONS_ID_TOKEN_REQUEST_URL,token=env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+ if(!origin||!url||!token)return null;
+ try{
+  const call=(target,options)=>fetchImpl(target,{...options,redirect:'error',signal:AbortSignal.timeout(20000)});
+  const request=new URL(url);request.searchParams.set('audience',origin+'/production');
+  const id=await call(request,{headers:{Authorization:'Bearer '+token}});
+  const grant=await call(origin+'/production',{method:'POST',headers:{Authorization:'Bearer '+(await id.json()).value}});
+  if(grant.status!==200)return null;
+  const ticket=(await grant.json()).ticket;
+  return /^[a-f0-9]{64}$/.test(ticket)?ticket:null;
+ }catch{return null;}
+}
+async function main(){
  const source=resolve('private'),temp=resolve(process.env.RUNNER_TEMP);
  const inputs=readInputs(process.env.GITHUB_EVENT_NAME,JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8')));
  const env={...process.env,...inputs,REPOSITORY_PUBLIC:'0',TZ:'Asia/Tokyo'};
+ delete env.ACTIONS_ID_TOKEN_REQUEST_URL;delete env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;delete env.STOCK_SCOPED_TICKET;
  const run=(command,args,cwd=source,childEnv=env)=>spawnSync(command,args,{cwd,env:childEnv,encoding:'utf8',maxBuffer:64*1024*1024});
  const git=(...args)=>{const r=run('git',args);if(r.status!==0)throw Error('GIT_FAILED');return r.stdout;};
  const worktree=(name,branch)=>{const dir=join(temp,name);git('fetch','-q','origin','refs/heads/'+branch);git('worktree','add','-q','--detach',dir,'FETCH_HEAD');return dir;};
@@ -35,6 +51,11 @@ function main(){
  // Progress is encrypted by the private code; losing it never fails the operation.
  try{const dir=worktree('stock-run-progress','stock-run-progress');if(git('-C',dir,'ls-files').trim()==='progress.json')env.STOCK_PROGRESS_DIR=dir;}catch{say('PROGRESS_UNAVAILABLE');}
  step='EXECUTE';
+ if(operation.startsWith('daily')){
+  const ticket=await scopedTicket(process.env);
+  if(ticket)env.STOCK_SCOPED_TICKET=ticket;
+  say(ticket?'FALLBACK_READY':'FALLBACK_UNAVAILABLE');
+ }
  const result=run(process.execPath,['scripts/cloud-production.mjs',operation,state,join(temp,'inbox.json')]);
  const output=(result.stdout??'')+'\n'+(result.stderr??'');
  if(result.status!==0)throw Error(output.match(/^CLOUD_OPERATION_FAILED ([A-Z_]+)$/m)?.[1]??'OPERATION_FAILED');
@@ -55,5 +76,5 @@ function main(){
 }
 if(process.argv[1]&&resolve(process.argv[1])===resolve(new URL(import.meta.url).pathname)){
  // Only fixed upper-case codes reach the public log; messages can carry data.
- try{main();}catch(e){say('BRIDGE_FAILED '+step+' '+(/^[A-Z][A-Z0-9_]{2,60}$/.test(e?.message??'')?e.message:'UNEXPECTED'));process.exitCode=1;}
+ try{await main();}catch(e){say('BRIDGE_FAILED '+step+' '+(/^[A-Z][A-Z0-9_]{2,60}$/.test(e?.message??'')?e.message:'UNEXPECTED'));process.exitCode=1;}
 }

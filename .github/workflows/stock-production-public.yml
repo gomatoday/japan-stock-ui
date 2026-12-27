@@ -1,0 +1,71 @@
+name: Stock system production (public runner)
+run-name: ${{ inputs.request_id || inputs.operation || 'daily (scheduled)' }}
+on:
+  schedule:
+    - cron: '45 9 * * 1-5' # 18:45 JST
+  workflow_dispatch:
+    inputs:
+      automatic_daily:
+        type: boolean
+        default: false
+      use_owner_form:
+        type: boolean
+        default: false
+      expected_revision:
+        type: string
+        required: false
+      request_id:
+        type: string
+        required: false
+      sbi_payload:
+        description: 'Encrypted command only'
+        type: string
+        required: false
+      operation:
+        type: choice
+        options: [daily, daily_rs, daily_minervini, daily_comparison, daily_supply, daily_earnings, daily_positions, sbi_holdings_only, tax_update]
+        default: daily
+permissions: {}
+concurrency:
+  group: stock-production-state
+  cancel-in-progress: false
+jobs:
+  run:
+    if: ${{ github.repository == 'gomatoday/japan-stock-ui' && github.ref == 'refs/heads/main' && vars.STOCK_SYSTEM_ENABLED == '1' && (github.event_name == 'schedule' && vars.LIVE_PROVIDERS_ALLOWED == '1' || github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner) }}
+    runs-on: ubuntu-24.04
+    environment: stock-production
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: gomatoday/japan-stock-system
+          ref: main
+          token: ${{ secrets.STOCK_PRIVATE_TOKEN }}
+          path: private
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install parsers
+        run: python -m pip install --quiet openpyxl==3.1.5 xlrd==2.0.2 pymupdf==1.26.5
+      - name: Execute
+        env:
+          STOCK_STATE_KEY: ${{ secrets.STOCK_STATE_KEY }}
+          STOCK_VIEW_KEY: ${{ secrets.STOCK_VIEW_KEY }}
+          SBI_MOBILE_PRIVATE_KEY: ${{ secrets.SBI_MOBILE_PRIVATE_KEY }}
+          STOCK_SYSTEM_ENABLED: ${{ vars.STOCK_SYSTEM_ENABLED }}
+          STOCK_DRY_RUN: ${{ vars.STOCK_DRY_RUN }}
+          STOCK_VIEW_ENABLED: ${{ vars.STOCK_VIEW_ENABLED }}
+          STOCK_PUBLIC_PORTFOLIO: ${{ vars.STOCK_PUBLIC_PORTFOLIO }}
+          LIVE_PROVIDERS_ALLOWED: ${{ vars.LIVE_PROVIDERS_ALLOWED }}
+          YAHOO_HISTORY_CONCURRENCY: ${{ vars.YAHOO_HISTORY_CONCURRENCY }}
+          STOCK_SCOPED_ORIGIN: ${{ vars.ISOLATED_JOB_ORIGIN }}
+        run: node bridge/run.mjs

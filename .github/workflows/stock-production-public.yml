@@ -60,7 +60,6 @@ jobs:
           STOCK_STATE_KEY: ${{ secrets.STOCK_STATE_KEY }}
           STOCK_VIEW_KEY: ${{ secrets.STOCK_VIEW_KEY }}
           SBI_MOBILE_PRIVATE_KEY: ${{ secrets.SBI_MOBILE_PRIVATE_KEY }}
-          IRBANK_API_KEY: ${{ secrets.IRBANK_API_KEY }}
           STOCK_SYSTEM_ENABLED: ${{ vars.STOCK_SYSTEM_ENABLED }}
           STOCK_VIEW_ENABLED: ${{ vars.STOCK_VIEW_ENABLED }}
           STOCK_PUBLIC_PORTFOLIO: ${{ vars.STOCK_PUBLIC_PORTFOLIO }}

@@ -67,5 +67,5 @@ jobs:
           STOCK_PUBLIC_PORTFOLIO: ${{ vars.STOCK_PUBLIC_PORTFOLIO }}
           LIVE_PROVIDERS_ALLOWED: ${{ vars.LIVE_PROVIDERS_ALLOWED }}
           YAHOO_HISTORY_CONCURRENCY: ${{ vars.YAHOO_HISTORY_CONCURRENCY }}
-          STOCK_SCOPED_ORIGIN: ${{ vars.ISOLATED_JOB_ORIGIN }}
+          STOCK_SCOPED_ORIGIN: ${{ secrets.ISOLATED_JOB_ORIGIN }}
         run: node bridge/run.mjs

@@ -48,8 +48,10 @@ async function main(){
  step='STATE';
  git('config','user.name','stock-system');git('config','user.email','stock-system@users.noreply.github.com');
  const state=worktree('stock-private-state','stock-private-state');
+ // A rehearsal computes everything but saves and publishes nothing.
+ const dryRun=env.STOCK_DRY_RUN==='1';
  // Progress is encrypted by the private code; losing it never fails the operation.
- try{const dir=worktree('stock-run-progress','stock-run-progress');if(git('-C',dir,'ls-files').trim()==='progress.json')env.STOCK_PROGRESS_DIR=dir;}catch{say('PROGRESS_UNAVAILABLE');}
+ if(!dryRun)try{const dir=worktree('stock-run-progress','stock-run-progress');if(git('-C',dir,'ls-files').trim()==='progress.json')env.STOCK_PROGRESS_DIR=dir;}catch{say('PROGRESS_UNAVAILABLE');}
  step='EXECUTE';
  if(operation.startsWith('daily')){
   const ticket=await scopedTicket(process.env);
@@ -60,6 +62,7 @@ async function main(){
  const output=(result.stdout??'')+'\n'+(result.stderr??'');
  if(result.status!==0)throw Error(output.match(/^CLOUD_OPERATION_FAILED ([A-Z_]+)$/m)?.[1]??'OPERATION_FAILED');
  say('EXECUTED');
+ if(dryRun){say('DRY_RUN_NOT_SAVED');return;}
  step='PUBLISH';
  if(env.STOCK_VIEW_ENABLED==='1'){
   const r=run('bash',['scripts/publish-position-view.sh',state,join(temp,'position-view-worktree')]);

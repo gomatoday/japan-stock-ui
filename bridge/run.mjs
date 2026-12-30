@@ -5,6 +5,7 @@
 import {spawnSync} from 'node:child_process';
 import {existsSync,readFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
 
 const operations=['daily','daily_rs','daily_minervini','daily_comparison','daily_supply','daily_earnings','daily_positions','sbi_holdings_only','tax_update'];
 let step='INPUT';
@@ -34,6 +35,15 @@ export async function scopedTicket(env,fetchImpl=fetch){
   const ticket=(await grant.json()).ticket;
   return /^[a-f0-9]{64}$/.test(ticket)?ticket:null;
  }catch{return null;}
+}
+// One fixed word for the owner's scheduled check: whether a price evaluation is still
+// waiting. Reading it never changes the outcome of the operation.
+export async function evaluationState(source,state,keyText){
+ try{
+  const {decryptSnapshot}=await import(pathToFileURL(join(source,'src/snapshot-crypto.mjs')).href);
+  const snapshot=decryptSnapshot(JSON.parse(readFileSync(join(state,'state.json'),'utf8')),Buffer.from(keyText,'base64'));
+  return snapshot.state.pendingPositionEvaluation?'PENDING':'CLEAR';
+ }catch{return 'UNKNOWN';}
 }
 async function main(){
  const source=resolve('private'),temp=resolve(process.env.RUNNER_TEMP);
@@ -75,6 +85,7 @@ async function main(){
    git('-C',state,'push','-q','origin','HEAD:refs/heads/stock-private-state');
   }
  }
+ say('EVALUATION_STATE '+await evaluationState(source,state,env.STOCK_STATE_KEY));
  say('COMPLETED');
 }
 if(process.argv[1]&&resolve(process.argv[1])===resolve(new URL(import.meta.url).pathname)){
